@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #fdf8eb;
+  --color-brand-100: #faecc8;
+  --color-brand-200: #f4d68c;
+  --color-brand-300: #edb94f;
+  --color-brand-400: #e59e26;
+  --color-brand-500: #cf8415;
+  --color-brand-600: #b06510;
+  --color-brand-700: #8c4911;
+  --color-brand-800: #733b15;
+  --color-brand-900: #603217;
+
+  --color-slate-950: #0c1220;
+}
+
+@layer base {
+  html, body {
+    background-color: #f6f7f9;
+    color: #182032;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Print / PDF styles */
+@media print {
+  @page {
+    margin: 12mm;
+    size: A4;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-break-inside-avoid {
+    break-inside: avoid;
+  }
+}

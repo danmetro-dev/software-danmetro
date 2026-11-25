@@ -1,0 +1,161 @@
+export const DANMETRO_COMPANY = {
+  tradeName: 'DANMETRO',
+  tagline: 'Soluções em Metrologia e Qualidade',
+  legalName: 'DANIELLI NEVES DE ALENCAR VIDAL PRESTAÇÃO DE SERVIÇOS DE CONSULTORIA',
+  cnpj: '24.876.779/0001-71',
+  ie: 'ISENTO',
+  city: 'Recife - PE',
+  phone: '(81) 3081-6277',
+  email: 'contato@danmetro.com.br',
+  supportHours: '08:30 às 12:00 | 13:15 às 17:30',
+};
+
+export interface StatusConfig {
+  code: string;
+  label: string;
+  kanbanColumn: string;
+  color: string;
+  dotColor: string;
+  order: number;
+}
+
+export const OS_STATUSES: StatusConfig[] = [
+  { code: 'ABT', label: 'Aberta', kanbanColumn: 'ENTRADA', color: 'bg-sky-50 text-sky-700 border-sky-200', dotColor: 'bg-sky-500', order: 10 },
+  { code: 'REC', label: 'Aguardando recebimento', kanbanColumn: 'ENTRADA', color: 'bg-cyan-50 text-cyan-700 border-cyan-200', dotColor: 'bg-cyan-500', order: 15 },
+  { code: 'AGI', label: 'Aguardando informação', kanbanColumn: 'ENTRADA', color: 'bg-amber-50 text-amber-700 border-amber-200', dotColor: 'bg-amber-500', order: 20 },
+  { code: 'COM', label: 'Elaborar proposta', kanbanColumn: 'COMERCIAL', color: 'bg-violet-50 text-violet-700 border-violet-200', dotColor: 'bg-violet-500', order: 25 },
+  { code: 'TPC', label: 'Transferência p/ Cotação', kanbanColumn: 'COMERCIAL', color: 'bg-purple-50 text-purple-700 border-purple-200', dotColor: 'bg-purple-500', order: 28 },
+  { code: 'CAL', label: 'Para calibração', kanbanColumn: 'EXECUCAO', color: 'bg-blue-50 text-blue-700 border-blue-200', dotColor: 'bg-blue-600', order: 30 },
+  { code: 'MAN', label: 'Manutenção', kanbanColumn: 'EXECUCAO', color: 'bg-orange-50 text-orange-700 border-orange-200', dotColor: 'bg-orange-500', order: 35 },
+  { code: 'TER', label: 'Terceirizado', kanbanColumn: 'EXECUCAO', color: 'bg-indigo-50 text-indigo-700 border-indigo-200', dotColor: 'bg-indigo-500', order: 40 },
+  { code: 'DIG', label: 'Digitação / Conferência', kanbanColumn: 'CONFERENCIA', color: 'bg-yellow-50 text-yellow-800 border-yellow-300', dotColor: 'bg-yellow-500', order: 50 },
+  { code: 'DEV', label: 'Para devolução', kanbanColumn: 'ENTREGA', color: 'bg-teal-50 text-teal-700 border-teal-200', dotColor: 'bg-teal-500', order: 60 },
+  { code: 'AFT', label: 'A Faturar', kanbanColumn: 'FATURAMENTO', color: 'bg-emerald-50 text-emerald-700 border-emerald-200', dotColor: 'bg-emerald-500', order: 70 },
+  { code: 'FAT', label: 'Faturamento', kanbanColumn: 'FATURAMENTO', color: 'bg-lime-50 text-lime-700 border-lime-200', dotColor: 'bg-lime-600', order: 75 },
+  { code: 'APG', label: 'Aguardando Pagamento', kanbanColumn: 'FATURAMENTO', color: 'bg-amber-50 text-amber-800 border-amber-300', dotColor: 'bg-amber-600', order: 80 },
+  { code: 'FIN', label: 'Finalizado', kanbanColumn: 'FINALIZADO', color: 'bg-green-50 text-green-800 border-green-300', dotColor: 'bg-green-600', order: 100 },
+  { code: 'SCC', label: 'Sem Condições de Calibração', kanbanColumn: 'ENCERRADO', color: 'bg-rose-50 text-rose-700 border-rose-200', dotColor: 'bg-rose-500', order: 110 },
+  { code: 'CAN', label: 'Cancelado', kanbanColumn: 'ENCERRADO', color: 'bg-slate-100 text-slate-600 border-slate-300', dotColor: 'bg-slate-500', order: 120 },
+  { code: 'EXC', label: 'Excluído', kanbanColumn: 'ENCERRADO', color: 'bg-red-50 text-red-700 border-red-200', dotColor: 'bg-red-500', order: 130 },
+];
+
+export const KANBAN_OS_COLUMNS = [
+  { id: 'ENTRADA', title: 'Entrada & Triagem', defaultStatus: 'ABT', accent: 'border-t-sky-500', description: 'ABT, REC, AGI' },
+  { id: 'COMERCIAL', title: 'Análise Comercial', defaultStatus: 'COM', accent: 'border-t-violet-500', description: 'COM, TPC' },
+  { id: 'EXECUCAO', title: 'Em Execução', defaultStatus: 'CAL', accent: 'border-t-blue-600', description: 'CAL, MAN, TER' },
+  { id: 'CONFERENCIA', title: 'Digitação / Conf.', defaultStatus: 'DIG', accent: 'border-t-amber-500', description: 'DIG' },
+  { id: 'ENTREGA', title: 'Para Devolução', defaultStatus: 'DEV', accent: 'border-t-teal-500', description: 'DEV' },
+  { id: 'FATURAMENTO', title: 'Faturamento', defaultStatus: 'AFT', accent: 'border-t-emerald-500', description: 'AFT, FAT, APG' },
+  { id: 'FINALIZADO', title: 'Finalizado', defaultStatus: 'FIN', accent: 'border-t-green-600', description: 'FIN' },
+];
+
+export const QUOTE_STATUSES = [
+  { code: 'ABERTO', label: 'Aberto', color: 'bg-slate-100 text-slate-700 border-slate-200', accent: 'border-t-slate-400' },
+  { code: 'AGUARDANDO_APROVACAO', label: 'Aguardando Aprovação', color: 'bg-amber-50 text-amber-800 border-amber-200', accent: 'border-t-amber-500' },
+  { code: 'APROVADO', label: 'Aprovado', color: 'bg-emerald-50 text-emerald-700 border-emerald-200', accent: 'border-t-emerald-500' },
+  { code: 'OS_EMITIDA', label: 'O.S. Emitida', color: 'bg-blue-50 text-blue-700 border-blue-200', accent: 'border-t-blue-600' },
+  { code: 'FINALIZADO', label: 'Finalizado', color: 'bg-green-50 text-green-800 border-green-300', accent: 'border-t-green-600' },
+  { code: 'REPROVADO', label: 'Reprovado', color: 'bg-rose-50 text-rose-700 border-rose-200', accent: 'border-t-rose-500' },
+];
+
+export const SECTORS = [
+  'Dimensional',
+  'Massa',
+  'Pressão',
+  'Temperatura e Umidade',
+  'Volume',
+  'Força',
+  'Tempo e Frequência',
+  'Ensaios Térmicos',
+  'Físico-químico',
+  'Assistência Técnica',
+  'Calibrações diversas',
+  'Temperatura e Umidade / Tempo e Frequência',
+];
+
+export const SERVICE_TYPES = [
+  'Calibração rastreável',
+  'Calibração RBC',
+  'Calibração RBC + Rastreável',
+  'Manutenção corretiva',
+  'Manutenção corretiva + Calibração Rastreável',
+  'Manutenção preventiva',
+  'Manutenção preventiva + Calibração Rastreável',
+  'Mapeamento térmico',
+  'Qualificação térmica',
+  'Consultoria',
+  'Deslocamento técnico',
+  'Diária técnica',
+  'Serviço',
+];
+
+export const EXECUTION_LOCATIONS = [
+  'Laboratório DANMETRO',
+  'No cliente',
+  'Terceirizado',
+  'DANMETRO + Cliente',
+  'DANMETRO + Terceirizado',
+  'Cliente + Terceirizado',
+  'CLIENTE + DANMETRO + TERCEIRIZADO',
+  'Não definido',
+];
+
+export const PAYMENT_CONDITIONS = [
+  'PIX',
+  'Boleto 10 dias',
+  'Boleto 15 dias',
+  'Boleto 20 dias',
+  'Boleto 21 dias',
+  'Boleto 28 dias',
+  'Boleto 30 dias',
+  'Boleto 15/30 dias',
+  'Boleto 30/45 dias',
+  'Boleto 30/60 dias',
+  'Boleto 30/45/60 dias',
+  'Boleto 45 dias',
+  'Boleto 60 dias',
+  'Pagamento Antecipado',
+  'Cartão de crédito',
+  'Transferência bancária',
+  'Depósito',
+  'Cortesia',
+];
+
+export const DELIVERY_TERMS = [
+  '24 horas',
+  '48 horas',
+  '72 horas',
+  '96 horas',
+  '120 horas',
+  '7 dias úteis',
+  '9 dias úteis',
+  '10 dias úteis',
+  'Depende da avaliação',
+];
+
+export const VALIDITY_TERMS = ['15 dias', '30 dias', '60 dias'];
+
+export const TRANSPORT_OPTIONS = [
+  'Por conta do cliente',
+  'Por conta da DANMETRO',
+  'Transportadora',
+  'Correios',
+];
+
+export const COMMERCIAL_SECTORS = ['Comercial', 'Administrativo', 'Assistência Técnica'];
+
+export const DEFAULT_CHECKLIST_QUESTIONS = [
+  { key: 'limpeza', label: 'Limpeza realizada?', type: 'select', options: ['Sim', 'Não', 'N.A'] },
+  { key: 'testes', label: 'Testes funcionais realizados?', type: 'select', options: ['Sim', 'Não', 'N.A'] },
+  { key: 'etiqueta', label: 'Etiqueta de calibração/QR trocada?', type: 'select', options: ['Sim', 'Não', 'N.A'] },
+  { key: 'lacre', label: 'Lacre de segurança íntegro/aplicado?', type: 'select', options: ['Sim', 'Não', 'N.A'] },
+  { key: 'problemas', label: 'Problemas ou anomalias detectadas?', type: 'text' },
+];
+
+export function getOsStatusConfig(code: string): StatusConfig {
+  return OS_STATUSES.find((s) => s.code === code) || OS_STATUSES[0];
+}
+
+export function getQuoteStatusConfig(code: string) {
+  return QUOTE_STATUSES.find((s) => s.code === code) || QUOTE_STATUSES[0];
+}

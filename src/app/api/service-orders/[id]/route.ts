@@ -2,10 +2,23 @@ import { NextRequest, NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { getDb, logAudit } from '@/lib/db';
 import { getOsStatusConfig } from '@/lib/constants';
+import { requireAuth } from '@/lib/auth-server';
+import { BILLING_OS_STATUSES, hasPermission } from '@/lib/rbac';
 
 export const runtime = 'nodejs';
 
+const BILLING_ALLOWED_KEYS = new Set([
+  'needs_billing',
+  'estimated_value',
+  'observations',
+  'status',
+  'actorName',
+]);
+
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { error } = await requireAuth(req, 'os:view');
+  if (error) return error;
+
   const { id } = await ctx.params;
   const numId = Number(id);
   const db = getDb();
@@ -72,6 +85,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
 }
 
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { auth, error } = await requireAuth(req, ['os:edit', 'os:billing']);
+  if (error) return error;
+
   const { id } = await ctx.params;
   const numId = Number(id);
   const db = getDb();
@@ -82,7 +98,35 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     return NextResponse.json({ error: 'Ordem de Serviço não encontrada.' }, { status: 404 });
   }
 
-  const actor = body.actorName || 'Mayara Tamires';
+  const canEdit = hasPermission(auth.user.role, 'os:edit');
+  if (!canEdit) {
+    if (body.action) {
+      return NextResponse.json(
+        { error: 'Perfil Financeiro só pode alterar dados de faturamento da O.S.' },
+        { status: 403 }
+      );
+    }
+    const keys = Object.keys(body || {});
+    const hasDisallowedKey = keys.some((k) => !BILLING_ALLOWED_KEYS.has(k));
+    if (hasDisallowedKey) {
+      return NextResponse.json(
+        { error: 'Perfil Financeiro só pode alterar dados de faturamento da O.S.' },
+        { status: 403 }
+      );
+    }
+    if (
+      body.status !== undefined &&
+      body.status !== existing.status &&
+      !(BILLING_OS_STATUSES as readonly string[]).includes(String(body.status))
+    ) {
+      return NextResponse.json(
+        { error: 'Perfil Financeiro só pode alterar o status da O.S. para etapas de faturamento (AFT, FAT, APG ou FIN).' },
+        { status: 403 }
+      );
+    }
+  }
+
+  const actor = auth.user.name;
 
   // Special actions: add/remove part, add/remove standard, save checklist, save signature
   if (body.action === 'add_part') {
@@ -176,7 +220,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
         entityId: numId,
         entityCode: String(existing.number),
         action: 'SIGNED',
-        actorName: body.signed_by || actor,
+        actorName: actor,
         summary: `Assinatura digital do Técnico registrada na ${existing.number} por ${body.signed_by || actor}.`,
       });
     } else if (body.role === 'client') {
@@ -187,7 +231,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
         entityId: numId,
         entityCode: String(existing.number),
         action: 'SIGNED',
-        actorName: body.signed_by || actor,
+        actorName: actor,
         summary: `Assinatura digital do Cliente registrada na ${existing.number} por ${body.signed_by || 'Responsável do Cliente'}.`,
       });
     }

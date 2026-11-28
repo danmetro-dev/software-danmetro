@@ -2,39 +2,70 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { DANMETRO_COMPANY } from './constants';
+import { getDefaultDemoPassword, hashPassword } from './password';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const DB_PATH = path.join(DATA_DIR, 'danmetro.db');
+const SCHEMA_VERSION = 3;
 
 declare global {
   // eslint-disable-next-line no-var
   var __danmetroDb: DatabaseSync | undefined;
+  // eslint-disable-next-line no-var
+  var __danmetroDbSchemaVersion: number | undefined;
 }
 
 export function getDb(): DatabaseSync {
-  if (globalThis.__danmetroDb) {
+  if (
+    globalThis.__danmetroDb &&
+    globalThis.__danmetroDbSchemaVersion === SCHEMA_VERSION
+  ) {
     return globalThis.__danmetroDb;
   }
 
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  const db = new DatabaseSync(DB_PATH);
+  const db = globalThis.__danmetroDb || new DatabaseSync(DB_PATH);
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
 
   initSchema(db);
+  const migrationFlags = runAdditiveMigrations(db);
   seedIfEmpty(db);
+  ensureDefaultAuthData(db, migrationFlags);
 
   globalThis.__danmetroDb = db;
+  globalThis.__danmetroDbSchemaVersion = SCHEMA_VERSION;
   return db;
 }
 
 function initSchema(db: DatabaseSync) {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS companies (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      trade_name TEXT NOT NULL,
+      legal_name TEXT NOT NULL,
+      cnpj TEXT NOT NULL UNIQUE,
+      ie TEXT,
+      tagline TEXT,
+      address TEXT,
+      city TEXT,
+      state TEXT,
+      phone TEXT,
+      email TEXT,
+      support_hours TEXT,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE,
-      role TEXT NOT NULL DEFAULT 'TECNICO', -- ADMIN, COMERCIAL, TECNICO, QUALIDADE
+      role TEXT NOT NULL DEFAULT 'TECNICO', -- ADMIN, GESTOR, COMERCIAL, TECNICO, FINANCEIRO, QUALIDADE
       sector TEXT,
       phone TEXT,
       active INTEGER NOT NULL DEFAULT 1,
@@ -301,11 +332,376 @@ function initSchema(db: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS idx_os_customer ON service_orders(customer_id);
     CREATE INDEX IF NOT EXISTS idx_eq_customer ON equipment(customer_id);
     CREATE INDEX IF NOT EXISTS idx_eq_qr ON equipment(qr_token);
+    CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
+    CREATE INDEX IF NOT EXISTS idx_companies_active ON companies(active);
   `);
 }
 
+interface AdditiveMigrationFlags {
+  addedIsTechnician: boolean;
+  addedIsSeller: boolean;
+}
+
+function runAdditiveMigrations(db: DatabaseSync): AdditiveMigrationFlags {
+  const userCols = new Set(
+    (
+      db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>
+    ).map((col) => col.name)
+  );
+
+  const flags: AdditiveMigrationFlags = {
+    addedIsTechnician: false,
+    addedIsSeller: false,
+  };
+
+  if (!userCols.has('password_hash')) {
+    db.exec('ALTER TABLE users ADD COLUMN password_hash TEXT;');
+  }
+  if (!userCols.has('company_id')) {
+    db.exec('ALTER TABLE users ADD COLUMN company_id INTEGER REFERENCES companies(id);');
+  }
+  if (!userCols.has('job_title')) {
+    db.exec('ALTER TABLE users ADD COLUMN job_title TEXT;');
+  }
+  if (!userCols.has('is_technician')) {
+    db.exec('ALTER TABLE users ADD COLUMN is_technician INTEGER NOT NULL DEFAULT 0;');
+    flags.addedIsTechnician = true;
+  }
+  if (!userCols.has('is_seller')) {
+    db.exec('ALTER TABLE users ADD COLUMN is_seller INTEGER NOT NULL DEFAULT 0;');
+    flags.addedIsSeller = true;
+  }
+  if (!userCols.has('last_login_at')) {
+    db.exec('ALTER TABLE users ADD COLUMN last_login_at TEXT;');
+  }
+  if (!userCols.has('updated_at')) {
+    db.exec('ALTER TABLE users ADD COLUMN updated_at TEXT;');
+  }
+  if (!userCols.has('token_version')) {
+    db.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1;');
+  }
+
+  const customerCols = new Set(
+    (
+      db.prepare('PRAGMA table_info(customers)').all() as Array<{ name: string }>
+    ).map((col) => col.name)
+  );
+  if (!customerCols.has('contact_type')) {
+    db.exec("ALTER TABLE customers ADD COLUMN contact_type TEXT NOT NULL DEFAULT 'Cliente';");
+  }
+
+  // Enrich entry_protocols (Protocolo de Recebimento) with real SIVS fields
+  const protoCols = new Set(
+    (db.prepare('PRAGMA table_info(entry_protocols)').all() as Array<{ name: string }>).map((c) => c.name)
+  );
+  if (!protoCols.has('receipt_method')) {
+    db.exec("ALTER TABLE entry_protocols ADD COLUMN receipt_method TEXT DEFAULT 'Cliente';");
+  }
+  if (!protoCols.has('receipt_doc_type')) {
+    db.exec("ALTER TABLE entry_protocols ADD COLUMN receipt_doc_type TEXT DEFAULT 'NF-e';");
+  }
+  if (!protoCols.has('packaging_description')) {
+    db.exec('ALTER TABLE entry_protocols ADD COLUMN packaging_description TEXT;');
+  }
+  if (!protoCols.has('quote_id')) {
+    db.exec('ALTER TABLE entry_protocols ADD COLUMN quote_id INTEGER REFERENCES quotes(id);');
+  }
+
+  // Enrich quotes (Cotação) with real SIVS fields used by Ordem de Execução
+  const quoteCols = new Set(
+    (db.prepare('PRAGMA table_info(quotes)').all() as Array<{ name: string }>).map((c) => c.name)
+  );
+  if (!quoteCols.has('planning_summary')) {
+    db.exec('ALTER TABLE quotes ADD COLUMN planning_summary TEXT;');
+  }
+  if (!quoteCols.has('travel_km')) {
+    db.exec('ALTER TABLE quotes ADD COLUMN travel_km REAL DEFAULT 0;');
+  }
+  if (!quoteCols.has('travel_time')) {
+    db.exec('ALTER TABLE quotes ADD COLUMN travel_time TEXT;');
+  }
+  if (!quoteCols.has('receipt_channel')) {
+    db.exec("ALTER TABLE quotes ADD COLUMN receipt_channel TEXT DEFAULT 'E-mail';");
+  }
+
+  // Unified Document Sequences + Return Protocols + Execution Orders + Calibration Certificates
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS document_sequences (
+      doc_type TEXT PRIMARY KEY, -- PR, PD, COT, OS, OE, CERT
+      label TEXT NOT NULL,
+      prefix TEXT NOT NULL,
+      year_yy TEXT NOT NULL,
+      pad_length INTEGER NOT NULL DEFAULT 4,
+      last_number INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS return_protocols (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      number TEXT NOT NULL UNIQUE,
+      entry_protocol_id INTEGER REFERENCES entry_protocols(id) ON DELETE SET NULL,
+      customer_id INTEGER NOT NULL REFERENCES customers(id),
+      delivery_method TEXT NOT NULL DEFAULT 'Entrega Empresa',
+      delivery_doc_type TEXT NOT NULL DEFAULT 'Recibo',
+      delivery_doc_number TEXT,
+      carrier_name TEXT,
+      tracking_code TEXT,
+      packaging_description TEXT,
+      service_order_ids_json TEXT NOT NULL DEFAULT '[]',
+      items_summary TEXT,
+      notes TEXT,
+      return_date TEXT NOT NULL,
+      received_at_client_date TEXT,
+      receiver_name TEXT,
+      receiver_cpf TEXT,
+      receiver_signature_data TEXT,
+      issued_by TEXT,
+      status TEXT NOT NULL DEFAULT 'PENDENTE_ASSINATURA', -- PENDENTE_ASSINATURA, DEVOLVIDO
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS execution_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      number TEXT NOT NULL UNIQUE,
+      quote_id INTEGER REFERENCES quotes(id) ON DELETE SET NULL,
+      customer_id INTEGER NOT NULL REFERENCES customers(id),
+      contact_name TEXT,
+      contact_phone TEXT,
+      service_address TEXT,
+      delivery_term TEXT,
+      planning_summary TEXT,
+      items_json TEXT NOT NULL DEFAULT '[]',
+      technical_notes TEXT,
+      execution_date TEXT,
+      tech_signature_data TEXT,
+      tech_signed_by TEXT,
+      tech_signed_at TEXT,
+      client_signature_data TEXT,
+      client_signed_by TEXT,
+      client_signed_at TEXT,
+      billing_date TEXT,
+      billing_responsible TEXT,
+      boleto_date TEXT,
+      boleto_responsible TEXT,
+      satisfaction_date TEXT,
+      satisfaction_responsible TEXT,
+      invoice_number TEXT,
+      mobilization_fee REAL NOT NULL DEFAULT 0,
+      daily_rate_fee REAL NOT NULL DEFAULT 0,
+      discount_value REAL NOT NULL DEFAULT 0,
+      total_value REAL NOT NULL DEFAULT 0,
+      payment_date TEXT,
+      status TEXT NOT NULL DEFAULT 'ABERTA', -- ABERTA, EM_EXECUCAO, CONCLUIDA, FATURADA
+      created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS calibration_certificates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      number TEXT NOT NULL UNIQUE,
+      revision INTEGER NOT NULL DEFAULT 0,
+      service_order_id INTEGER REFERENCES service_orders(id) ON DELETE SET NULL,
+      customer_id INTEGER NOT NULL REFERENCES customers(id),
+      equipment_id INTEGER REFERENCES equipment(id) ON DELETE SET NULL,
+      template_code TEXT DEFAULT 'MODELO-BASE',
+      sector TEXT NOT NULL DEFAULT 'Calibrações diversas',
+      calibration_type TEXT NOT NULL DEFAULT 'Calibração rastreável',
+      calibration_date TEXT,
+      valid_until TEXT,
+      location TEXT DEFAULT 'Laboratório DANMETRO',
+      ambient_temp TEXT,
+      ambient_humidity TEXT,
+      standards_json TEXT NOT NULL DEFAULT '[]',
+      measurements_json TEXT NOT NULL DEFAULT '[]',
+      executor_name TEXT,
+      typist_name TEXT,
+      verifier_name TEXT,
+      status TEXT NOT NULL DEFAULT 'RASCUNHO', -- RASCUNHO, DIGITACAO, VERIFICACAO, EMITIDO, ENVIADO
+      notes TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_return_proto_entry ON return_protocols(entry_protocol_id);
+    CREATE INDEX IF NOT EXISTS idx_return_proto_customer ON return_protocols(customer_id);
+    CREATE INDEX IF NOT EXISTS idx_exec_orders_quote ON execution_orders(quote_id);
+    CREATE INDEX IF NOT EXISTS idx_exec_orders_customer ON execution_orders(customer_id);
+    CREATE INDEX IF NOT EXISTS idx_certs_os ON calibration_certificates(service_order_id);
+    CREATE INDEX IF NOT EXISTS idx_certs_eq ON calibration_certificates(equipment_id);
+  `);
+
+  ensureDocumentSequencesAndSamples(db);
+
+  db.exec('CREATE INDEX IF NOT EXISTS idx_users_company ON users(company_id);');
+
+  return flags;
+}
+
+function ensureDefaultAuthData(
+  db: DatabaseSync,
+  flags: AdditiveMigrationFlags
+) {
+  // 1. Garante a empresa matriz padrão DANMETRO (idempotente)
+  let defaultCompany = db
+    .prepare(
+      "SELECT id FROM companies WHERE is_default = 1 OR code = 'MATRIZ-PE' OR cnpj = ? LIMIT 1"
+    )
+    .get(DANMETRO_COMPANY.cnpj) as { id: number } | undefined;
+
+  if (!defaultCompany) {
+    const cityParts = DANMETRO_COMPANY.city.split('-').map((p) => p.trim());
+    const city = cityParts[0] || 'Recife';
+    const state = cityParts[1] || 'PE';
+    const info = db
+      .prepare(`
+        INSERT INTO companies (
+          code, trade_name, legal_name, cnpj, ie, tagline,
+          city, state, phone, email, support_hours, is_default, active
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)
+      `)
+      .run(
+        'MATRIZ-PE',
+        DANMETRO_COMPANY.tradeName,
+        DANMETRO_COMPANY.legalName,
+        DANMETRO_COMPANY.cnpj,
+        DANMETRO_COMPANY.ie,
+        DANMETRO_COMPANY.tagline,
+        city,
+        state,
+        DANMETRO_COMPANY.phone,
+        DANMETRO_COMPANY.email,
+        DANMETRO_COMPANY.supportHours
+      );
+    defaultCompany = { id: Number(info.lastInsertRowid) };
+  }
+
+  // 2. Garante contas demo para os 3 papéis que não existiam no seed original
+  const defaultPassword = getDefaultDemoPassword();
+  const extraRoleAccounts = [
+    {
+      name: 'Carlos Henrique',
+      email: 'gestor@danmetro.com.br',
+      role: 'GESTOR',
+      sector: 'Operações',
+      phone: '(81) 99911-0006',
+      jobTitle: 'Gestor de Operações',
+      isTechnician: 0,
+      isSeller: 1,
+    },
+    {
+      name: 'Patrícia Souza',
+      email: 'financeiro@danmetro.com.br',
+      role: 'FINANCEIRO',
+      sector: 'Financeiro',
+      phone: '(81) 99911-0007',
+      jobTitle: 'Analista Financeira',
+      isTechnician: 0,
+      isSeller: 0,
+    },
+    {
+      name: 'Renata Oliveira',
+      email: 'qualidade@danmetro.com.br',
+      role: 'QUALIDADE',
+      sector: 'Qualidade / ISO 17025',
+      phone: '(81) 99911-0008',
+      jobTitle: 'Coordenadora da Qualidade',
+      isTechnician: 0,
+      isSeller: 0,
+    },
+  ];
+
+  const findByEmail = db.prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?)');
+  const insertDemoUser = db.prepare(`
+    INSERT INTO users (
+      name, email, role, sector, phone, active,
+      password_hash, company_id, job_title, is_technician, is_seller, token_version, updated_at
+    ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, 1, datetime('now'))
+  `);
+
+  for (const acc of extraRoleAccounts) {
+    const exists = findByEmail.get(acc.email);
+    if (!exists) {
+      insertDemoUser.run(
+        acc.name,
+        acc.email,
+        acc.role,
+        acc.sector,
+        acc.phone,
+        hashPassword(defaultPassword),
+        defaultCompany.id,
+        acc.jobTitle,
+        acc.isTechnician,
+        acc.isSeller
+      );
+    }
+  }
+
+  // 3. Backfill seguro para registros existentes
+  db.prepare('UPDATE users SET company_id = ? WHERE company_id IS NULL').run(
+    defaultCompany.id
+  );
+  db.exec(
+    "UPDATE users SET updated_at = COALESCE(updated_at, created_at, datetime('now')) WHERE updated_at IS NULL;"
+  );
+  db.exec(
+    'UPDATE users SET token_version = 1 WHERE token_version IS NULL OR token_version < 1;'
+  );
+
+  if (flags.addedIsTechnician) {
+    db.exec("UPDATE users SET is_technician = 1 WHERE role = 'TECNICO';");
+  }
+  if (flags.addedIsSeller) {
+    db.exec("UPDATE users SET is_seller = 1 WHERE role = 'COMERCIAL';");
+  }
+
+  const defaultJobTitles: Record<string, string> = {
+    'danielli@danmetro.com.br': 'Diretora Geral',
+    'mayara@danmetro.com.br': 'Consultora Comercial',
+    'everton@danmetro.com.br': 'Técnico em Metrologia',
+    'paulo@danmetro.com.br': 'Técnico em Metrologia',
+    'alex@danmetro.com.br': 'Técnico em Metrologia',
+  };
+  const updateJobTitle = db.prepare(
+    'UPDATE users SET job_title = ? WHERE LOWER(email) = LOWER(?) AND (job_title IS NULL OR TRIM(job_title) = \'\')'
+  );
+  for (const [email, title] of Object.entries(defaultJobTitles)) {
+    updateJobTitle.run(title, email);
+  }
+
+  // 4. Backfill de password_hash com salt aleatório único para usuários sem senha
+  const usersWithoutPassword = db
+    .prepare(
+      "SELECT id FROM users WHERE password_hash IS NULL OR TRIM(password_hash) = ''"
+    )
+    .all() as Array<{ id: number }>;
+
+  if (usersWithoutPassword.length > 0) {
+    const setHash = db.prepare(
+      "UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?"
+    );
+    for (const u of usersWithoutPassword) {
+      setHash.run(hashPassword(defaultPassword), u.id);
+    }
+  }
+}
+
 export interface AuditEntryInput {
-  entityType: 'OS' | 'QUOTE' | 'EQUIPMENT' | 'CUSTOMER' | 'PROTOCOL' | 'TICKET' | 'STANDARD';
+  entityType:
+    | 'OS'
+    | 'QUOTE'
+    | 'EQUIPMENT'
+    | 'CUSTOMER'
+    | 'PROTOCOL'
+    | 'RETURN_PROTOCOL'
+    | 'EXECUTION_ORDER'
+    | 'CERTIFICATE'
+    | 'TICKET'
+    | 'STANDARD'
+    | 'USER'
+    | 'COMPANY'
+    | 'AUTH';
   entityId: number;
   entityCode: string;
   action: string;
@@ -329,7 +725,7 @@ export function logAudit(db: DatabaseSync, entry: AuditEntryInput) {
     entry.entityId,
     entry.entityCode,
     entry.action,
-    entry.actorName || 'Mayara Tamires',
+    entry.actorName || 'Sistema',
     entry.fieldChanged ?? null,
     entry.oldValue ?? null,
     entry.newValue ?? null,
@@ -343,9 +739,166 @@ export function generateQrToken(prefix = 'DM'): string {
   return `${prefix}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 }
 
+export type DocumentTypeCode = 'PR' | 'PD' | 'COT' | 'OS' | 'OE' | 'CERT';
+
+function ensureDocumentSequencesAndSamples(db: DatabaseSync) {
+  const yy = new Date().getFullYear().toString().slice(-2);
+  const defaults: Array<{ type: DocumentTypeCode; label: string; prefix: string; pad: number; start: number }> = [
+    { type: 'PR', label: 'Protocolo de Recebimento', prefix: 'PR', pad: 4, start: 689 },
+    { type: 'PD', label: 'Protocolo de Devolução', prefix: 'PD', pad: 4, start: 569 },
+    { type: 'COT', label: 'Cotação Comercial', prefix: 'COT', pad: 4, start: 980 },
+    { type: 'OS', label: 'Ordem de Serviço', prefix: 'OS', pad: 5, start: 4492 },
+    { type: 'OE', label: 'Ordem de Execução', prefix: 'OE', pad: 4, start: 100 },
+    { type: 'CERT', label: 'Certificado de Calibração', prefix: 'CERT', pad: 5, start: 4492 },
+  ];
+
+  const ins = db.prepare(`
+    INSERT OR IGNORE INTO document_sequences (doc_type, label, prefix, year_yy, pad_length, last_number)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `);
+  for (const d of defaults) {
+    ins.run(d.type, d.label, d.prefix, yy, d.pad, d.start);
+  }
+
+  // Seed 1 sample Ordem de Execução linked to existing quote + OS if empty
+  const oeCount = (db.prepare('SELECT COUNT(*) as c FROM execution_orders').get() as { c: number }).c;
+  if (oeCount === 0) {
+    const q = db.prepare(`
+      SELECT qt.*, c.legal_name, c.address, c.city, c.state, c.phone as cphone
+      FROM quotes qt JOIN customers c ON c.id = qt.customer_id
+      ORDER BY CASE WHEN qt.status = 'OS_EMITIDA' THEN 0 ELSE 1 END, qt.id DESC LIMIT 1
+    `).get() as Record<string, string | number | null> | undefined;
+    if (q) {
+      const linkedOs = db.prepare('SELECT * FROM service_orders WHERE quote_id = ? ORDER BY id ASC').all(Number(q.id)) as Array<Record<string, string | number | null>>;
+      const qItems = db.prepare('SELECT * FROM quote_items WHERE quote_id = ? ORDER BY item_index ASC').all(Number(q.id)) as Array<Record<string, string | number | null>>;
+      const itemsJson = qItems.map((it, idx) => {
+        const os = linkedOs[idx];
+        return {
+          item_index: Number(it.item_index || idx + 1),
+          os_id: os ? Number(os.id) : null,
+          os_number: os ? String(os.number) : 'A gerar',
+          description: String(it.description || ''),
+          sector: String(it.sector || ''),
+          execution_location: String(it.execution_location || 'Laboratório DANMETRO'),
+          service_type: String(q.service_type || 'Calibração rastreável'),
+          executed: null,
+          observation: '',
+        };
+      });
+      const oeNum = nextDocumentNumber(db, 'OE');
+      db.prepare(`
+        INSERT INTO execution_orders (
+          number, quote_id, customer_id, contact_name, contact_phone, service_address,
+          delivery_term, planning_summary, items_json, total_value, status, created_by
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'EM_EXECUCAO', 'Mayara Tamires')
+      `).run(
+        oeNum,
+        Number(q.id),
+        Number(q.customer_id),
+        String(q.contact_name || ''),
+        String(q.contact_phone || q.cphone || ''),
+        [q.address, q.city, q.state].filter(Boolean).join(' - '),
+        String(q.delivery_term || '7 dias úteis'),
+        String(q.planning_summary || q.notes || 'Execução programada conforme cotação aprovada.'),
+        JSON.stringify(itemsJson),
+        Number(q.total_value || 0)
+      );
+    }
+  }
+
+  // Seed 1 sample Protocolo de Devolução linked to existing Protocolo de Recebimento if empty
+  const pdCount = (db.prepare('SELECT COUNT(*) as c FROM return_protocols').get() as { c: number }).c;
+  if (pdCount === 0) {
+    const pr = db.prepare('SELECT * FROM entry_protocols ORDER BY id DESC LIMIT 1').get() as Record<string, string | number | null> | undefined;
+    if (pr) {
+      const osList = db.prepare('SELECT id, number FROM service_orders WHERE protocol_id = ?').all(Number(pr.id)) as Array<{ id: number; number: string }>;
+      const pdNum = nextDocumentNumber(db, 'PD');
+      db.prepare(`
+        INSERT INTO return_protocols (
+          number, entry_protocol_id, customer_id, delivery_method, delivery_doc_type,
+          packaging_description, service_order_ids_json, items_summary, notes,
+          return_date, issued_by, status
+        ) VALUES (?, ?, ?, 'Entrega Empresa', 'Recibo', 'Embalagem original lacrada', ?, ?, 'Instrumentos calibrados e conferidos.', ?, 'Mayara Tamires', 'PENDENTE_ASSINATURA')
+      `).run(
+        pdNum,
+        Number(pr.id),
+        Number(pr.customer_id),
+        JSON.stringify(osList.map((o) => o.id)),
+        String(pr.items_summary || 'Instrumentos vinculados ao protocolo de entrada'),
+        new Date().toISOString().slice(0, 10)
+      );
+    }
+  }
+
+  // Seed initial Calibration Certificates for existing O.S. that already have certificate_number
+  const certCount = (db.prepare('SELECT COUNT(*) as c FROM calibration_certificates').get() as { c: number }).c;
+  if (certCount === 0) {
+    const osWithCert = db.prepare(`
+      SELECT * FROM service_orders WHERE certificate_number IS NOT NULL AND TRIM(certificate_number) != '' ORDER BY id ASC
+    `).all() as Array<Record<string, string | number | null>>;
+    const insCert = db.prepare(`
+      INSERT OR IGNORE INTO calibration_certificates (
+        number, revision, service_order_id, customer_id, equipment_id, template_code,
+        sector, calibration_type, calibration_date, valid_until, location,
+        standards_json, executor_name, status, notes
+      ) VALUES (?, 0, ?, ?, ?, 'FCA.023', ?, ?, ?, ?, ?, ?, ?, ?, 'Base pronta para integração do modelo oficial Danmetro.')
+    `);
+    for (const os of osWithCert) {
+      const stds = db.prepare(`
+        SELECT sr.tag, sr.name, sr.certificate_number, sr.valid_until
+        FROM service_order_standards sos JOIN standard_resources sr ON sr.id = sos.standard_id
+        WHERE sos.service_order_id = ?
+      `).all(Number(os.id));
+      const calDate = String(os.completed_at || os.opened_at || new Date().toISOString().slice(0, 10));
+      const valid = new Date(`${calDate.slice(0, 10)}T00:00:00`);
+      valid.setDate(valid.getDate() + 365);
+      insCert.run(
+        String(os.certificate_number),
+        Number(os.id),
+        Number(os.customer_id),
+        os.equipment_id ? Number(os.equipment_id) : null,
+        String(os.sector || 'Calibrações diversas'),
+        String(os.service_type || 'Calibração rastreável'),
+        calDate,
+        valid.toISOString().slice(0, 10),
+        String(os.execution_location || 'Laboratório DANMETRO'),
+        JSON.stringify(stds),
+        String(os.technician_name || 'Everton Marques'),
+        os.status === 'FIN' ? 'ENVIADO' : os.status === 'DIG' ? 'DIGITACAO' : 'VERIFICACAO'
+      );
+    }
+  }
+}
+
+export function nextDocumentNumber(db: DatabaseSync, docType: DocumentTypeCode): string {
+  const yy = new Date().getFullYear().toString().slice(-2);
+  let seq = db.prepare('SELECT * FROM document_sequences WHERE doc_type = ?').get(docType) as
+    | { prefix: string; year_yy: string; pad_length: number; last_number: number }
+    | undefined;
+
+  if (!seq) {
+    const pad = docType === 'OS' || docType === 'CERT' ? 5 : 4;
+    db.prepare(
+      'INSERT INTO document_sequences (doc_type, label, prefix, year_yy, pad_length, last_number) VALUES (?, ?, ?, ?, ?, 0)'
+    ).run(docType, docType, docType, yy, pad);
+    seq = { prefix: docType, year_yy: yy, pad_length: pad, last_number: 0 };
+  }
+
+  const nextNum = seq.year_yy === yy ? Number(seq.last_number) + 1 : 1;
+  db.prepare(
+    "UPDATE document_sequences SET year_yy = ?, last_number = ?, updated_at = datetime('now') WHERE doc_type = ?"
+  ).run(yy, nextNum, docType);
+
+  return `${seq.prefix}-${yy}-${String(nextNum).padStart(seq.pad_length, '0')}`;
+}
+
 export function nextSequentialNumber(db: DatabaseSync, table: 'service_orders' | 'quotes' | 'entry_protocols' | 'tickets', prefix: string): string {
+  if (table === 'service_orders') return nextDocumentNumber(db, 'OS');
+  if (table === 'quotes') return nextDocumentNumber(db, 'COT');
+  if (table === 'entry_protocols') return nextDocumentNumber(db, 'PR');
+
   const year = new Date().getFullYear().toString().slice(-2);
-  const fullPrefix = `${prefix}${year}`;
+  const fullPrefix = `${prefix}-${year}-`;
   const row = db
     .prepare(`SELECT number FROM ${table} WHERE number LIKE ? ORDER BY id DESC LIMIT 1`)
     .get(`${fullPrefix}%`) as { number?: string } | undefined;
@@ -353,7 +906,7 @@ export function nextSequentialNumber(db: DatabaseSync, table: 'service_orders' |
   if (!row?.number) {
     return `${fullPrefix}0001`;
   }
-  const numericTail = parseInt(row.number.replace(/\D/g, '').slice(2), 10) || 0;
+  const numericTail = parseInt(row.number.split('-').pop() || '0', 10) || 0;
   return `${fullPrefix}${String(numericTail + 1).padStart(4, '0')}`;
 }
 

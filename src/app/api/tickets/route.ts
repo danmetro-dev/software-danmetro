@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, logAudit, nextSequentialNumber } from '@/lib/db';
+import { requireAuth } from '@/lib/auth-server';
+import { hasPermission } from '@/lib/rbac';
 
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
+  const { error } = await requireAuth(req, 'tickets:view');
+  if (error) return error;
+
   const db = getDb();
   const status = req.nextUrl.searchParams.get('status') || '';
   const priority = req.nextUrl.searchParams.get('priority') || '';
@@ -36,10 +41,20 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const { auth, error } = await requireAuth(req, ['tickets:write', 'tickets:convert']);
+  if (error) return error;
+
   const db = getDb();
   const body = await req.json();
 
   if (body.action === 'convert_to_os' && body.ticket_id) {
+    if (!hasPermission(auth.user.role, 'tickets:convert')) {
+      return NextResponse.json(
+        { error: 'Você não tem permissão para realizar esta ação.' },
+        { status: 403 }
+      );
+    }
+
     const ticket = db.prepare('SELECT * FROM tickets WHERE id = ?').get(Number(body.ticket_id)) as Record<string, unknown> | undefined;
     if (!ticket) return NextResponse.json({ error: 'Chamado não encontrado.' }, { status: 404 });
 
@@ -49,7 +64,7 @@ export async function POST(req: NextRequest) {
       INSERT INTO service_orders (
         number, customer_id, equipment_id, ticket_id, status, service_type, sector,
         execution_location, technician_name, seller_name, summary, problem_description, opened_at
-      ) VALUES (?, ?, ?, ?, 'ABT', 'Manutenção corretiva', ?, 'No cliente', ?, 'Mayara Tamires', ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, 'ABT', 'Manutenção corretiva', ?, 'No cliente', ?, ?, ?, ?, ?)
     `).run(
       osNumber,
       Number(ticket.customer_id),
@@ -57,6 +72,7 @@ export async function POST(req: NextRequest) {
       Number(ticket.id),
       String(ticket.sector || 'Assistência Técnica'),
       String(ticket.responsible_name || 'Não atribuído'),
+      auth.user.name,
       String(ticket.title),
       `Originado do Chamado ${ticket.number}: ${ticket.description || ''}`,
       today
@@ -69,6 +85,7 @@ export async function POST(req: NextRequest) {
       entityId: Number(ticket.id),
       entityCode: String(ticket.number),
       action: 'CONVERTED',
+      actorName: auth.user.name,
       summary: `Chamado ${ticket.number} convertido na Ordem de Serviço ${osNumber}.`,
     });
     logAudit(db, {
@@ -76,10 +93,18 @@ export async function POST(req: NextRequest) {
       entityId: osId,
       entityCode: osNumber,
       action: 'CREATED',
+      actorName: auth.user.name,
       summary: `O.S. ${osNumber} gerada a partir do Chamado ${ticket.number}.`,
     });
 
     return NextResponse.json({ osId, osNumber }, { status: 201 });
+  }
+
+  if (!hasPermission(auth.user.role, 'tickets:write')) {
+    return NextResponse.json(
+      { error: 'Você não tem permissão para realizar esta ação.' },
+      { status: 403 }
+    );
   }
 
   if (!body.customer_id || !body.title?.trim()) {
@@ -97,7 +122,7 @@ export async function POST(req: NextRequest) {
     Number(body.customer_id),
     body.equipment_id ? Number(body.equipment_id) : null,
     body.requester_name || null,
-    body.responsible_name || 'Mayara Tamires',
+    body.responsible_name || auth.user.name,
     body.title.trim(),
     body.description || null,
     body.sector || 'Não Definido',
@@ -112,6 +137,7 @@ export async function POST(req: NextRequest) {
     entityId: id,
     entityCode: number,
     action: 'CREATED',
+    actorName: auth.user.name,
     summary: `Chamado ${number} aberto (${body.priority || 'Normal'}): ${body.title.trim()}.`,
   });
 

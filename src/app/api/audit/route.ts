@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, logAudit } from '@/lib/db';
+import { requireAuth } from '@/lib/auth-server';
 
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
+  const { error } = await requireAuth(req, 'audit:view');
+  if (error) return error;
+
   const db = getDb();
   const entityType = req.nextUrl.searchParams.get('entityType') || '';
   const entityId = req.nextUrl.searchParams.get('entityId') || '';
@@ -36,6 +40,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const { auth, error } = await requireAuth(req, 'audit:log');
+  if (error) return error;
+
   const db = getDb();
   const body = await req.json();
   logAudit(db, {
@@ -43,7 +50,7 @@ export async function POST(req: NextRequest) {
     entityId: Number(body.entityId || 0),
     entityCode: String(body.entityCode || ''),
     action: String(body.action || 'PDF_EXPORTED'),
-    actorName: body.actorName || 'Mayara Tamires',
+    actorName: auth.user.name,
     summary: String(body.summary || 'Ação registrada na trilha de auditoria.'),
     metadata: body.metadata,
   });

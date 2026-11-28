@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, logAudit, nextSequentialNumber } from '@/lib/db';
+import { requireAuth } from '@/lib/auth-server';
 
 export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { auth, error } = await requireAuth(req, 'quotes:convert');
+  if (error) return error;
+
   const { id } = await ctx.params;
   const quoteId = Number(id);
   const db = getDb();
@@ -45,7 +49,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       String(item.sector || 'Calibrações diversas'),
       String(item.execution_location || 'Laboratório DANMETRO'),
       String(body.technician_name || 'Não atribuído'),
-      String(quote.seller_name || 'Mayara Tamires'),
+      String(quote.seller_name || auth.user.name),
       `${item.description} (Qtd: ${item.quantity})`,
       `Aberta automaticamente via Cotação ${quote.number} — Item ${item.item_index}.`,
       Number(item.total_price || 0),
@@ -60,7 +64,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
       entityId: osId,
       entityCode: osNumber,
       action: 'CREATED',
-      actorName: body.actorName || 'Mayara Tamires',
+      actorName: auth.user.name,
       summary: `O.S. ${osNumber} gerada automaticamente a partir da Cotação ${quote.number} (Item ${item.item_index}).`,
       metadata: { quoteId, quoteNumber: quote.number, itemIndex: item.item_index },
     });
@@ -76,7 +80,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     entityId: quoteId,
     entityCode: String(quote.number),
     action: 'CONVERTED',
-    actorName: body.actorName || 'Mayara Tamires',
+    actorName: auth.user.name,
     fieldChanged: 'status',
     oldValue: String(quote.status),
     newValue: 'OS_EMITIDA',

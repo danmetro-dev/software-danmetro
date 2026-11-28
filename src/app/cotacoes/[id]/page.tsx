@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   Printer,
@@ -10,12 +10,14 @@ import {
   CheckCircle2,
   ClipboardList,
   ShieldCheck,
+  FileCheck2,
 } from 'lucide-react';
 import { DANMETRO_COMPANY, QUOTE_STATUSES, getQuoteStatusConfig, getOsStatusConfig } from '@/lib/constants';
 import { formatBRL, formatDateBR, formatDateTimeBR } from '@/lib/utils';
 
 export default function CotacaoDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const id = String(params.id);
   const [data, setData] = useState<{
     quote: Record<string, unknown>;
@@ -123,6 +125,24 @@ export default function CotacaoDetailPage() {
           >
             <Wand2 className="w-3.5 h-3.5" />
             {converting ? 'Gerando O.S....' : 'Aprovar e Gerar O.S.'}
+          </button>
+
+          <button
+            onClick={async () => {
+              const res = await fetch('/api/execution-orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ quote_id: Number(id) }),
+              });
+              const json = await res.json();
+              if (res.ok && json.executionOrder?.id) {
+                router.push(`/ordens-execucao/${json.executionOrder.id}`);
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800"
+          >
+            <FileCheck2 className="w-3.5 h-3.5 text-[#cf8415]" />
+            Gerar Ordem de Execução
           </button>
 
           <button

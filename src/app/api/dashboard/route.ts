@@ -1,9 +1,13 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
+import { requireAuth } from '@/lib/auth-server';
 
 export const runtime = 'nodejs';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const { error } = await requireAuth(req, 'dashboard:view');
+  if (error) return error;
+
   const db = getDb();
 
   const osTotal = (db.prepare("SELECT COUNT(*) as c FROM service_orders WHERE status NOT IN ('CAN','EXC')").get() as { c: number }).c;

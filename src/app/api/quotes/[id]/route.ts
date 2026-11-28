@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, logAudit } from '@/lib/db';
+import { requireAuth } from '@/lib/auth-server';
 
 export const runtime = 'nodejs';
 
-export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { error } = await requireAuth(req, 'quotes:view');
+  if (error) return error;
+
   const { id } = await ctx.params;
   const numId = Number(id);
   const db = getDb();
@@ -44,6 +48,9 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 }
 
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { auth, error } = await requireAuth(req, 'quotes:write');
+  if (error) return error;
+
   const { id } = await ctx.params;
   const numId = Number(id);
   const db = getDb();
@@ -118,7 +125,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       entityId: numId,
       entityCode: String(existing.number),
       action: 'STATUS_CHANGED',
-      actorName: body.actorName || 'Mayara Tamires',
+      actorName: auth.user.name,
       fieldChanged: 'status',
       oldValue: String(existing.status),
       newValue: String(newStatus),
@@ -130,7 +137,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       entityId: numId,
       entityCode: String(existing.number),
       action: 'UPDATED',
-      actorName: body.actorName || 'Mayara Tamires',
+      actorName: auth.user.name,
       summary: `Cotação ${existing.number} (Rev. ${newRevision}) atualizada.`,
     });
   }

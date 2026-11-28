@@ -159,3 +159,47 @@ export function getOsStatusConfig(code: string): StatusConfig {
 export function getQuoteStatusConfig(code: string) {
   return QUOTE_STATUSES.find((s) => s.code === code) || QUOTE_STATUSES[0];
 }
+
+export const RECEIPT_METHODS = [
+  'Cliente (Presencial)',
+  'Coleta DANMETRO',
+  'Transportadora',
+  'Correios',
+  'Portador Próprio',
+];
+
+export const RECEIPT_DOC_TYPES = ['NF-e', 'Declaração de Remessa', 'Recibo', 'Outros'];
+
+export const DELIVERY_METHODS = [
+  'Entrega Empresa',
+  'Retirada pelo Cliente',
+  'Devolvido In Loco',
+  'Transportadora',
+  'Correios',
+];
+
+export const DELIVERY_DOC_TYPES = ['Recibo de Devolução', 'NF-e Retorno', 'Outros'];
+
+export const EXECUTION_ORDER_STATUSES = [
+  { code: 'ABERTA', label: 'Aberta', color: 'bg-sky-50 text-sky-700 border-sky-200' },
+  { code: 'EM_EXECUCAO', label: 'Em Execução', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+  { code: 'CONCLUIDA', label: 'Concluída', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  { code: 'FATURADA', label: 'Faturada', color: 'bg-green-50 text-green-800 border-green-300' },
+];
+
+export const CERTIFICATE_STATUSES = [
+  { code: 'RASCUNHO', label: 'Rascunho', color: 'bg-slate-100 text-slate-700 border-slate-200' },
+  { code: 'DIGITACAO', label: 'Em Digitação', color: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { code: 'VERIFICACAO', label: 'Em Verificação', color: 'bg-violet-50 text-violet-700 border-violet-200' },
+  { code: 'EMITIDO', label: 'Emitido', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+  { code: 'ENVIADO', label: 'Enviado ao Cliente', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+];
+
+export const DOCUMENT_NUMBERING_OVERVIEW = [
+  { type: 'PR', name: 'Protocolo de Recebimento', format: 'PR-AA-NNNN', example: 'PR-26-0690' },
+  { type: 'PD', name: 'Protocolo de Devolução', format: 'PD-AA-NNNN', example: 'PD-26-0570' },
+  { type: 'COT', name: 'Cotação Comercial', format: 'COT-AA-NNNN', example: 'COT-26-0981' },
+  { type: 'OS', name: 'Ordem de Serviço', format: 'OS-AA-NNNNN', example: 'OS-26-04493' },
+  { type: 'OE', name: 'Ordem de Execução', format: 'OE-AA-NNNN', example: 'OE-26-0101' },
+  { type: 'CERT', name: 'Certificado de Calibração', format: 'CERT-AA-NNNNN', example: 'CERT-26-04493' },
+];

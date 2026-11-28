@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, generateQrToken, logAudit } from '@/lib/db';
+import { requireAuth } from '@/lib/auth-server';
 
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
+  const { error } = await requireAuth(req, 'equipment:view');
+  if (error) return error;
+
   const db = getDb();
   const q = (req.nextUrl.searchParams.get('q') || '').trim();
   const customerId = req.nextUrl.searchParams.get('customerId') || '';
@@ -46,6 +50,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const { auth, error } = await requireAuth(req, 'equipment:write');
+  if (error) return error;
+
   const db = getDb();
   const body = await req.json();
 
@@ -99,7 +106,7 @@ export async function POST(req: NextRequest) {
     entityId: id,
     entityCode: body.tag?.trim() || qrToken,
     action: 'CREATED',
-    actorName: body.actorName || 'Mayara Tamires',
+    actorName: auth.user.name,
     summary: `Equipamento "${body.name.trim()}" cadastrado com etiqueta QR ${qrToken}.`,
   });
 

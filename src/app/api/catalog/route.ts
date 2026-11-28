@@ -1,15 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
+import { requireAuth } from '@/lib/auth-server';
 
 export const runtime = 'nodejs';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const { error } = await requireAuth(req, 'catalog:view');
+  if (error) return error;
+
   const db = getDb();
   const catalog = db.prepare('SELECT * FROM service_catalog WHERE active = 1 ORDER BY code ASC').all();
   return NextResponse.json({ catalog });
 }
 
 export async function POST(req: NextRequest) {
+  const { error } = await requireAuth(req, 'catalog:write');
+  if (error) return error;
+
   const db = getDb();
   const body = await req.json();
   if (!body.code?.trim() || !body.name?.trim()) {

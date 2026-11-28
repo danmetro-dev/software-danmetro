@@ -1,0 +1,375 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import {
+  UserCircle2,
+  Building2,
+  ShieldCheck,
+  Save,
+  KeyRound,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
+  Mail,
+  Briefcase,
+  Clock,
+  Layers,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
+import { useAuth, getInitials } from '@/components/AuthProvider';
+import { getRoleMeta, PERMISSION_GROUPS, PERMISSION_LABELS } from '@/lib/rbac-labels';
+
+function formatDateTime(value: string | null | undefined): string {
+  if (!value) return 'Nunca';
+  const d = new Date(value.includes('T') || value.endsWith('Z') ? value : value.replace(' ', 'T'));
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+type Feedback = { type: 'ok' | 'error'; text: string } | null;
+
+function FeedbackBox({ feedback }: { feedback: Feedback }) {
+  if (!feedback) return null;
+  const ok = feedback.type === 'ok';
+  return (
+    <div
+      className={`flex items-start gap-2 text-xs rounded-lg px-3 py-2 border ${
+        ok ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-red-700 bg-red-50 border-red-200'
+      }`}
+    >
+      {ok ? <CheckCircle2 className="w-4 h-4 shrink-0 mt-px" /> : <AlertCircle className="w-4 h-4 shrink-0 mt-px" />}
+      <span>{feedback.text}</span>
+    </div>
+  );
+}
+
+const inputCls =
+  'w-full px-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-[#cf8415] disabled:bg-slate-50';
+const labelCls = 'block text-[11px] font-semibold text-slate-600 mb-1';
+
+export default function PerfilPage() {
+  const { user, company, permissions, loading, refresh } = useAuth();
+
+  const [form, setForm] = useState({ name: '', phone: '', sector: '', job_title: '' });
+  const [savingData, setSavingData] = useState(false);
+  const [dataFeedback, setDataFeedback] = useState<Feedback>(null);
+
+  const [pwd, setPwd] = useState({ currentPassword: '', newPassword: '', confirm: '' });
+  const [showPwd, setShowPwd] = useState(false);
+  const [savingPwd, setSavingPwd] = useState(false);
+  const [pwdFeedback, setPwdFeedback] = useState<Feedback>(null);
+
+  useEffect(() => {
+    if (user) {
+      setForm({
+        name: user.name || '',
+        phone: user.phone || '',
+        sector: user.sector || '',
+        job_title: user.job_title || '',
+      });
+    }
+  }, [user]);
+
+  if (loading || !user) {
+    return (
+      <div className="flex items-center justify-center py-20 text-sm text-slate-500">
+        <Loader2 className="w-5 h-5 animate-spin mr-2" /> Carregando perfil...
+      </div>
+    );
+  }
+
+  const meta = getRoleMeta(user.role);
+  const permSet = new Set(permissions);
+  const activeGroups = PERMISSION_GROUPS.map((g) => ({
+    ...g,
+    permissions: g.permissions.filter((p) => permSet.has(p)),
+  })).filter((g) => g.permissions.length > 0);
+
+  const handleSaveData = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDataFeedback(null);
+    if (!form.name.trim()) {
+      setDataFeedback({ type: 'error', text: 'O nome é obrigatório.' });
+      return;
+    }
+    setSavingData(true);
+    try {
+      const res = await fetch('/api/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          name: form.name.trim(),
+          phone: form.phone.trim(),
+          sector: form.sector.trim(),
+          job_title: form.job_title.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        setDataFeedback({ type: 'error', text: data.error || 'Não foi possível salvar seus dados.' });
+        return;
+      }
+      await refresh();
+      setDataFeedback({ type: 'ok', text: 'Dados atualizados com sucesso.' });
+    } catch {
+      setDataFeedback({ type: 'error', text: 'Falha de conexão com o servidor.' });
+    } finally {
+      setSavingData(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdFeedback(null);
+    if (!pwd.currentPassword) {
+      setPwdFeedback({ type: 'error', text: 'Informe a senha atual.' });
+      return;
+    }
+    if (pwd.newPassword.length < 6) {
+      setPwdFeedback({ type: 'error', text: 'A nova senha deve ter pelo menos 6 caracteres.' });
+      return;
+    }
+    if (pwd.newPassword !== pwd.confirm) {
+      setPwdFeedback({ type: 'error', text: 'A confirmação não confere com a nova senha.' });
+      return;
+    }
+    if (pwd.newPassword === pwd.currentPassword) {
+      setPwdFeedback({ type: 'error', text: 'A nova senha deve ser diferente da atual.' });
+      return;
+    }
+    setSavingPwd(true);
+    try {
+      const res = await fetch('/api/auth/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ currentPassword: pwd.currentPassword, newPassword: pwd.newPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        setPwdFeedback({ type: 'error', text: data.error || 'Não foi possível alterar a senha.' });
+        return;
+      }
+      setPwd({ currentPassword: '', newPassword: '', confirm: '' });
+      setPwdFeedback({ type: 'ok', text: 'Senha alterada com sucesso.' });
+      await refresh();
+    } catch {
+      setPwdFeedback({ type: 'error', text: 'Falha de conexão com o servidor.' });
+    } finally {
+      setSavingPwd(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Meu Perfil</h1>
+        <p className="text-sm text-slate-500">Seus dados de acesso, empresa vinculada e permissões do seu perfil.</p>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+        {/* Cartão do usuário */}
+        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 rounded-full bg-slate-900 text-[#edb94f] flex items-center justify-center text-xl font-bold shrink-0">
+              {getInitials(user.name)}
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold text-slate-900 truncate">{user.name}</h2>
+              <div className="text-xs text-slate-500 truncate inline-flex items-center gap-1">
+                <Mail className="w-3.5 h-3.5" /> {user.email}
+              </div>
+              <div className="mt-1.5">
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${meta.badgeClass}`}>{meta.label}</span>
+              </div>
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-500">{meta.description}</p>
+          <dl className="grid grid-cols-1 gap-2 text-xs">
+            <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+              <dt className="text-slate-500 inline-flex items-center gap-1.5"><Briefcase className="w-3.5 h-3.5" /> Cargo</dt>
+              <dd className="font-semibold text-slate-800 text-right">{user.job_title || '—'}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+              <dt className="text-slate-500 inline-flex items-center gap-1.5"><Layers className="w-3.5 h-3.5" /> Setor</dt>
+              <dd className="font-semibold text-slate-800 text-right">{user.sector || '—'}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+              <dt className="text-slate-500 inline-flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" /> Último login</dt>
+              <dd className="font-semibold text-slate-800 text-right">{formatDateTime(user.last_login_at)}</dd>
+            </div>
+          </dl>
+        </div>
+
+        {/* Cartão da empresa */}
+        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <Building2 className="w-5 h-5 text-[#cf8415]" />
+            <h3 className="text-sm font-bold text-slate-900">Empresa Vinculada</h3>
+          </div>
+          {company ? (
+            <div className="space-y-2 text-xs">
+              <div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">#{company.code}</span>
+                <div className="text-base font-bold text-slate-900 mt-1">{company.trade_name}</div>
+                <div className="text-[11px] text-slate-500">{company.legal_name}</div>
+                {company.tagline && <div className="text-[11px] text-[#cf8415] mt-0.5">{company.tagline}</div>}
+              </div>
+              <dl className="space-y-1.5 border-t border-slate-100 pt-2">
+                <div className="flex justify-between gap-2"><dt className="text-slate-500">CNPJ</dt><dd className="font-mono text-slate-800">{company.cnpj}</dd></div>
+                {company.ie && <div className="flex justify-between gap-2"><dt className="text-slate-500">I.E.</dt><dd className="text-slate-800">{company.ie}</dd></div>}
+                {(company.city || company.state) && (
+                  <div className="flex justify-between gap-2"><dt className="text-slate-500">Cidade</dt><dd className="text-slate-800">{[company.city, company.state].filter(Boolean).join(' / ')}</dd></div>
+                )}
+                {company.phone && <div className="flex justify-between gap-2"><dt className="text-slate-500">Telefone</dt><dd className="text-slate-800">{company.phone}</dd></div>}
+                {company.email && <div className="flex justify-between gap-2"><dt className="text-slate-500">E-mail</dt><dd className="text-slate-800 truncate">{company.email}</dd></div>}
+                {company.support_hours && <div className="flex justify-between gap-2"><dt className="text-slate-500">Atendimento</dt><dd className="text-slate-800 text-right">{company.support_hours}</dd></div>}
+              </dl>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">Nenhuma empresa vinculada ao seu usuário.</p>
+          )}
+        </div>
+
+        {/* Permissões ativas */}
+        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-[#cf8415]" />
+              <h3 className="text-sm font-bold text-slate-900">Permissões Ativas</h3>
+            </div>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">{permissions.length}</span>
+          </div>
+          {activeGroups.length === 0 ? (
+            <p className="text-xs text-slate-500">Nenhuma permissão atribuída.</p>
+          ) : (
+            <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+              {activeGroups.map((g) => (
+                <div key={g.id}>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">{g.title}</div>
+                  <ul className="space-y-1">
+                    {g.permissions.map((p) => (
+                      <li key={p} className="flex items-center gap-1.5 text-xs text-slate-700">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                        {PERMISSION_LABELS[p]}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Meus dados */}
+        <form onSubmit={handleSaveData} className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <UserCircle2 className="w-5 h-5 text-[#cf8415]" />
+            <h3 className="text-sm font-bold text-slate-900">Meus Dados</h3>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="sm:col-span-2">
+              <label className={labelCls}>Nome completo *</label>
+              <input className={inputCls} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </div>
+            <div>
+              <label className={labelCls}>E-mail (login)</label>
+              <input className={inputCls} value={user.email} disabled />
+            </div>
+            <div>
+              <label className={labelCls}>Telefone</label>
+              <input className={inputCls} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="(81) 99999-0000" />
+            </div>
+            <div>
+              <label className={labelCls}>Cargo</label>
+              <input className={inputCls} value={form.job_title} onChange={(e) => setForm({ ...form, job_title: e.target.value })} />
+            </div>
+            <div>
+              <label className={labelCls}>Setor</label>
+              <input className={inputCls} value={form.sector} onChange={(e) => setForm({ ...form, sector: e.target.value })} />
+            </div>
+          </div>
+          <FeedbackBox feedback={dataFeedback} />
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={savingData}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white disabled:opacity-60"
+            >
+              {savingData ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4 text-[#edb94f]" />}
+              Salvar Dados
+            </button>
+          </div>
+        </form>
+
+        {/* Alterar senha */}
+        <form onSubmit={handleChangePassword} className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <KeyRound className="w-5 h-5 text-[#cf8415]" />
+              <h3 className="text-sm font-bold text-slate-900">Alterar Senha</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPwd((v) => !v)}
+              className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-800"
+            >
+              {showPwd ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {showPwd ? 'Ocultar' : 'Mostrar'}
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-3">
+            <div>
+              <label className={labelCls}>Senha atual</label>
+              <input
+                type={showPwd ? 'text' : 'password'}
+                autoComplete="current-password"
+                className={inputCls}
+                value={pwd.currentPassword}
+                onChange={(e) => setPwd({ ...pwd, currentPassword: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={labelCls}>Nova senha (mín. 6)</label>
+                <input
+                  type={showPwd ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  className={inputCls}
+                  value={pwd.newPassword}
+                  onChange={(e) => setPwd({ ...pwd, newPassword: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Confirmar nova senha</label>
+                <input
+                  type={showPwd ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  className={inputCls}
+                  value={pwd.confirm}
+                  onChange={(e) => setPwd({ ...pwd, confirm: e.target.value })}
+                />
+              </div>
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-500">Ao alterar a senha, outras sessões abertas com sua conta serão encerradas.</p>
+          <FeedbackBox feedback={pwdFeedback} />
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={savingPwd}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white disabled:opacity-60"
+            >
+              {savingPwd ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4 text-[#edb94f]" />}
+              Alterar Senha
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

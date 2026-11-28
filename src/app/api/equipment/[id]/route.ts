@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { getDb } from '@/lib/db';
+import { requireAuth } from '@/lib/auth-server';
 
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { error } = await requireAuth(req, 'equipment:view');
+  if (error) return error;
+
   const { id } = await ctx.params;
   const numId = Number(id);
   const db = getDb();

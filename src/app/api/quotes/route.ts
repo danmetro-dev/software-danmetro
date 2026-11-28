@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, logAudit, nextSequentialNumber } from '@/lib/db';
+import { requireAuth } from '@/lib/auth-server';
 
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
+  const { error } = await requireAuth(req, 'quotes:view');
+  if (error) return error;
+
   const db = getDb();
   const q = (req.nextUrl.searchParams.get('q') || '').trim();
   const status = req.nextUrl.searchParams.get('status') || '';
@@ -35,6 +39,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const { auth, error } = await requireAuth(req, 'quotes:write');
+  if (error) return error;
+
   const db = getDb();
   const body = await req.json();
 
@@ -59,7 +66,7 @@ export async function POST(req: NextRequest) {
     body.contact_phone || null,
     body.contact_email || null,
     body.contact_department || null,
-    body.seller_name || 'Mayara Tamires',
+    body.seller_name || auth.user.name,
     body.commercial_sector || 'Comercial',
     body.service_type || 'Calibração rastreável',
     body.transport || 'Por conta do cliente',
@@ -103,7 +110,7 @@ export async function POST(req: NextRequest) {
     entityId: quoteId,
     entityCode: number,
     action: 'CREATED',
-    actorName: body.actorName || 'Mayara Tamires',
+    actorName: auth.user.name,
     summary: `Cotação ${number} criada com ${items.length} item(ns) — Total R$ ${totalValue.toFixed(2)}.`,
   });
 

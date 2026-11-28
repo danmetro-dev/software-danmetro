@@ -1,11 +1,24 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/db';
+import { requireAuth } from '@/lib/auth-server';
 
 export const runtime = 'nodejs';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const { error } = await requireAuth(req, 'dashboard:view');
+  if (error) return error;
+
   const db = getDb();
-  const users = db.prepare('SELECT * FROM users WHERE active = 1 ORDER BY name ASC').all();
+  const users = db
+    .prepare(
+      'SELECT id, name, email, role, sector, phone, company_id, job_title, is_technician, is_seller, active FROM users WHERE active = 1 ORDER BY name'
+    )
+    .all();
+  const companies = db
+    .prepare(
+      'SELECT id, code, trade_name, legal_name, cnpj, city, state, is_default FROM companies WHERE active = 1 ORDER BY is_default DESC, trade_name'
+    )
+    .all();
   const catalog = db.prepare('SELECT * FROM service_catalog WHERE active = 1 ORDER BY code ASC').all();
   const standards = db.prepare('SELECT * FROM standard_resources ORDER BY sector ASC, tag ASC').all();
   const customers = db.prepare('SELECT id, code, legal_name, trade_name, cnpj, city, state, phone, email, seller_name, status FROM customers ORDER BY legal_name ASC').all();
@@ -16,5 +29,5 @@ export async function GET() {
     ORDER BY p.id DESC
   `).all();
 
-  return NextResponse.json({ users, catalog, standards, customers, protocols });
+  return NextResponse.json({ users, companies, catalog, standards, customers, protocols });
 }

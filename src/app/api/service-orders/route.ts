@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, logAudit, nextSequentialNumber } from '@/lib/db';
 import { DEFAULT_CHECKLIST_QUESTIONS } from '@/lib/constants';
+import { requireAuth } from '@/lib/auth-server';
 
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
+  const { error } = await requireAuth(req, 'os:view');
+  if (error) return error;
+
   const db = getDb();
   const q = (req.nextUrl.searchParams.get('q') || '').trim();
   const status = req.nextUrl.searchParams.get('status') || '';
@@ -63,6 +67,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const { auth, error } = await requireAuth(req, 'os:create');
+  if (error) return error;
+
   const db = getDb();
   const body = await req.json();
 
@@ -92,7 +99,7 @@ export async function POST(req: NextRequest) {
     body.sector || 'Calibrações diversas',
     body.execution_location || 'Laboratório DANMETRO',
     body.technician_name || 'Não atribuído',
-    body.seller_name || 'Mayara Tamires',
+    body.seller_name || auth.user.name,
     body.summary || null,
     body.problem_description || null,
     body.needs_billing === false ? 0 : 1,
@@ -117,7 +124,7 @@ export async function POST(req: NextRequest) {
     entityId: osId,
     entityCode: number,
     action: 'CREATED',
-    actorName: body.actorName || 'Mayara Tamires',
+    actorName: auth.user.name,
     summary: `Ordem de Serviço ${number} aberta (${body.service_type || 'Calibração rastreável'} — ${body.sector || 'Calibrações diversas'}).`,
   });
 

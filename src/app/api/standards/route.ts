@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, logAudit } from '@/lib/db';
+import { requireAuth } from '@/lib/auth-server';
+import { hasPermission } from '@/lib/rbac';
 
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
+  const { error } = await requireAuth(req, 'standards:view');
+  if (error) return error;
+
   const db = getDb();
   const month = req.nextUrl.searchParams.get('month') || new Date().toISOString().slice(0, 7);
 
@@ -32,10 +37,19 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const { auth, error } = await requireAuth(req, ['standards:reserve', 'standards:write']);
+  if (error) return error;
+
   const db = getDb();
   const body = await req.json();
 
   if (body.action === 'create_standard') {
+    if (!hasPermission(auth.user.role, 'standards:write')) {
+      return NextResponse.json(
+        { error: 'Você não tem permissão para realizar esta ação.' },
+        { status: 403 }
+      );
+    }
     if (!body.tag?.trim() || !body.name?.trim()) {
       return NextResponse.json({ error: 'TAG e Nome do padrão são obrigatórios.' }, { status: 400 });
     }
@@ -55,9 +69,17 @@ export async function POST(req: NextRequest) {
       entityId: Number(info.lastInsertRowid),
       entityCode: body.tag.trim().toUpperCase(),
       action: 'CREATED',
+      actorName: auth.user.name,
       summary: `Padrão ${body.tag.trim().toUpperCase()} (${body.name.trim()}) cadastrado no laboratório.`,
     });
     return NextResponse.json({ ok: true }, { status: 201 });
+  }
+
+  if (!hasPermission(auth.user.role, 'standards:reserve')) {
+    return NextResponse.json(
+      { error: 'Você não tem permissão para realizar esta ação.' },
+      { status: 403 }
+    );
   }
 
   // Toggle or create reservation for a day
@@ -80,6 +102,7 @@ export async function POST(req: NextRequest) {
       entityId: standardId,
       entityCode: String(std?.tag || standardId),
       action: 'UPDATED',
+      actorName: auth.user.name,
       summary: `Reserva do padrão ${std?.tag || standardId} em ${date} liberada.`,
     });
     return NextResponse.json({ reserved: false });
@@ -100,7 +123,7 @@ export async function POST(req: NextRequest) {
       standardId,
       date,
       body.service_order_id ? Number(body.service_order_id) : null,
-      body.technician_name || 'Everton Marques',
+      body.technician_name || auth.user.name,
       body.notes || null
     );
   }
@@ -117,6 +140,7 @@ export async function POST(req: NextRequest) {
     entityId: standardId,
     entityCode: String(std?.tag || standardId),
     action: 'STANDARD_USED',
+    actorName: auth.user.name,
     summary: `Padrão ${std?.tag || standardId} reservado para ${date}${body.technician_name ? ` (${body.technician_name})` : ''}.`,
   });
 

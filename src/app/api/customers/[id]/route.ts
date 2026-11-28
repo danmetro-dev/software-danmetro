@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, logAudit } from '@/lib/db';
+import { requireAuth } from '@/lib/auth-server';
 
 export const runtime = 'nodejs';
 
-export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { error } = await requireAuth(req, 'customers:view');
+  if (error) return error;
+
   const { id } = await ctx.params;
   const numId = Number(id);
   const db = getDb();
@@ -30,6 +34,9 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 }
 
 export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { auth, error } = await requireAuth(req, 'customers:write');
+  if (error) return error;
+
   const { id } = await ctx.params;
   const numId = Number(id);
   const db = getDb();
@@ -68,7 +75,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     entityId: numId,
     entityCode: `${existing.code} - ${body.trade_name || existing.trade_name || existing.legal_name}`,
     action: body.status && body.status !== existing.status ? 'STATUS_CHANGED' : 'UPDATED',
-    actorName: body.actorName || 'Mayara Tamires',
+    actorName: auth.user.name,
     fieldChanged: body.status && body.status !== existing.status ? 'status' : null,
     oldValue: body.status && body.status !== existing.status ? String(existing.status) : null,
     newValue: body.status && body.status !== existing.status ? String(body.status) : null,

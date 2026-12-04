@@ -7,7 +7,7 @@ import { getDefaultDemoPassword, hashPassword } from './password';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const DB_PATH = path.join(DATA_DIR, 'danmetro.db');
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 declare global {
   // eslint-disable-next-line no-var
@@ -342,6 +342,23 @@ interface AdditiveMigrationFlags {
   addedIsSeller: boolean;
 }
 
+function ensureColumns(
+  db: DatabaseSync,
+  table: string,
+  columns: Array<[name: string, ddl: string]>
+) {
+  const existing = new Set(
+    (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(
+      (c) => c.name
+    )
+  );
+  for (const [name, ddl] of columns) {
+    if (!existing.has(name)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl};`);
+    }
+  }
+}
+
 function runAdditiveMigrations(db: DatabaseSync): AdditiveMigrationFlags {
   const userCols = new Set(
     (
@@ -534,6 +551,196 @@ function runAdditiveMigrations(db: DatabaseSync): AdditiveMigrationFlags {
 
   ensureDocumentSequencesAndSamples(db);
 
+  // =========================================================================
+  // ISO/IEC 17025:2017 — Fase 1 (Blindagem Crítica, Padrões 17025 & Multifaixa)
+  // =========================================================================
+  ensureColumns(db, 'equipment', [
+    ['interested_party', 'TEXT'],
+    ['reading_type', "TEXT DEFAULT 'Digital'"],
+    ['software_firmware', 'TEXT'],
+    ['resolution', 'TEXT'],
+    ['decimal_places', 'INTEGER'],
+    ['division_d', 'TEXT'],
+    ['verification_e', 'TEXT'],
+    ['accuracy_class', 'TEXT'],
+    ['q_min', 'TEXT'],
+    ['decision_rule', "TEXT DEFAULT 'NAO_APLICAVEL'"],
+    ['calibration_interval_agreed', 'INTEGER NOT NULL DEFAULT 0'],
+    ['calibration_interval_months', 'INTEGER'],
+    ['public_qr_enabled', 'INTEGER NOT NULL DEFAULT 0'],
+  ]);
+
+  ensureColumns(db, 'standard_resources', [
+    ['manufacturer', 'TEXT'],
+    ['model', 'TEXT'],
+    ['serial_number', 'TEXT'],
+    ['firmware_version', 'TEXT'],
+    ['calibrating_lab', 'TEXT'],
+    ['rbc_accreditation_code', 'TEXT'],
+    ['traceability_statement', 'TEXT'],
+    ['expanded_uncertainty', 'TEXT'],
+    ['coverage_factor_k', 'TEXT'],
+    ['uncertainty_unit', 'TEXT'],
+    ['correction_notes', 'TEXT'],
+    ['acceptance_criteria', 'TEXT'],
+    ['maintenance_plan', 'TEXT'],
+    ['last_check_date', 'TEXT'],
+    ['next_check_date', 'TEXT'],
+    ['out_of_service_reason', 'TEXT'],
+    ['out_of_service_at', 'TEXT'],
+    ['out_of_service_by', 'TEXT'],
+  ]);
+
+  ensureColumns(db, 'quotes', [
+    ['critical_review_done', 'INTEGER NOT NULL DEFAULT 0'],
+    ['critical_review_by', 'TEXT'],
+    ['critical_review_at', 'TEXT'],
+    ['capability_confirmed', 'INTEGER NOT NULL DEFAULT 0'],
+    ['method_defined', 'INTEGER NOT NULL DEFAULT 0'],
+    ['decision_rule', "TEXT DEFAULT 'NAO_APLICAVEL'"],
+    ['calibration_interval_agreed', 'INTEGER NOT NULL DEFAULT 0'],
+    ['calibration_interval_months', 'INTEGER'],
+    ['outsourcing_informed', 'INTEGER NOT NULL DEFAULT 0'],
+    ['contract_amendments_json', "TEXT NOT NULL DEFAULT '[]'"],
+    ['client_dialog_json', "TEXT NOT NULL DEFAULT '[]'"],
+  ]);
+
+  ensureColumns(db, 'entry_protocols', [
+    ['receipt_condition', "TEXT NOT NULL DEFAULT 'CONFORME'"],
+    ['receipt_deviations', 'TEXT'],
+    ['client_consulted_at', 'TEXT'],
+    ['client_decision', 'TEXT'],
+    ['certificate_disclaimer', 'TEXT'],
+  ]);
+
+  ensureColumns(db, 'service_orders', [
+    ['decision_rule', "TEXT DEFAULT 'NAO_APLICAVEL'"],
+    ['calibration_interval_agreed', 'INTEGER NOT NULL DEFAULT 0'],
+    ['calibration_interval_months', 'INTEGER'],
+    ['receipt_condition', "TEXT NOT NULL DEFAULT 'CONFORME'"],
+    ['receipt_deviations', 'TEXT'],
+    ['client_consulted_at', 'TEXT'],
+    ['client_decision', 'TEXT'],
+    ['certificate_disclaimer', 'TEXT'],
+  ]);
+
+  ensureColumns(db, 'calibration_certificates', [
+    ['calibration_interval_agreed', 'INTEGER NOT NULL DEFAULT 0'],
+    ['calibration_interval_months', 'INTEGER'],
+    ['decision_rule', "TEXT DEFAULT 'NAO_APLICAVEL'"],
+    ['certificate_disclaimer', 'TEXT'],
+    ['interested_party', 'TEXT'],
+    ['ambient_pressure', 'TEXT'],
+    ['integrity_hash', 'TEXT'],
+    ['emitted_at', 'TEXT'],
+    ['emitted_by', 'TEXT'],
+    ['supersedes_cert_number', 'TEXT'],
+    ['amendment_reason', 'TEXT'],
+  ]);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS equipment_ranges (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      equipment_id INTEGER NOT NULL REFERENCES equipment(id) ON DELETE CASCADE,
+      quantity TEXT NOT NULL,
+      range_label TEXT,
+      range_min TEXT,
+      range_max TEXT,
+      unit TEXT,
+      resolution TEXT,
+      decimal_places INTEGER,
+      division_d TEXT,
+      verification_e TEXT,
+      accuracy_class TEXT,
+      calibration_points TEXT,
+      acceptance_criteria TEXT,
+      decision_rule TEXT DEFAULT 'NAO_APLICAVEL',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS equipment_accessories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      equipment_id INTEGER NOT NULL REFERENCES equipment(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      serial_or_code TEXT,
+      quantity INTEGER NOT NULL DEFAULT 1,
+      condition_notes TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS attachments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entity_type TEXT NOT NULL, -- EQUIPMENT, PROTOCOL, OS, STANDARD, FNC
+      entity_id INTEGER NOT NULL,
+      file_name TEXT NOT NULL,
+      stored_name TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      caption TEXT,
+      uploaded_by TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS standard_intermediate_checks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      standard_id INTEGER NOT NULL REFERENCES standard_resources(id) ON DELETE CASCADE,
+      check_date TEXT NOT NULL,
+      reference_used TEXT,
+      visual_condition TEXT DEFAULT 'Sem avarias aparentes',
+      readings_json TEXT NOT NULL DEFAULT '[]',
+      mean_value REAL,
+      std_dev REAL,
+      limit_lower REAL,
+      limit_upper REAL,
+      result TEXT NOT NULL DEFAULT 'CONFORME', -- CONFORME, ALERTA, NAO_CONFORME
+      performed_by TEXT NOT NULL,
+      notes TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS certificate_revisions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      certificate_id INTEGER NOT NULL REFERENCES calibration_certificates(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      changed_by TEXT NOT NULL,
+      snapshot_json TEXT NOT NULL,
+      integrity_hash TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS non_conformities (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      number TEXT NOT NULL UNIQUE,
+      source TEXT NOT NULL DEFAULT 'PADRAO_FORA_SERVICO', -- PADRAO_FORA_SERVICO, INTERNA, RECLAMACAO, AUDITORIA, CHECAGEM
+      standard_id INTEGER REFERENCES standard_resources(id) ON DELETE SET NULL,
+      service_order_id INTEGER REFERENCES service_orders(id) ON DELETE SET NULL,
+      certificate_id INTEGER REFERENCES calibration_certificates(id) ON DELETE SET NULL,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      impact_analysis TEXT,
+      affected_os_json TEXT NOT NULL DEFAULT '[]',
+      affected_certs_json TEXT NOT NULL DEFAULT '[]',
+      immediate_action TEXT,
+      suspend_service INTEGER NOT NULL DEFAULT 0,
+      client_notified INTEGER NOT NULL DEFAULT 0,
+      resume_authorized_by TEXT,
+      resume_authorized_at TEXT,
+      corrective_action_required INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'ABERTA', -- ABERTA, EM_ANALISE, ACAO_IMPLEMENTADA, ENCERRADA
+      opened_by TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_eq_ranges_eq ON equipment_ranges(equipment_id);
+    CREATE INDEX IF NOT EXISTS idx_eq_acc_eq ON equipment_accessories(equipment_id);
+    CREATE INDEX IF NOT EXISTS idx_attachments_entity ON attachments(entity_type, entity_id);
+    CREATE INDEX IF NOT EXISTS idx_std_checks_std ON standard_intermediate_checks(standard_id);
+    CREATE INDEX IF NOT EXISTS idx_cert_revs_cert ON certificate_revisions(certificate_id);
+    CREATE INDEX IF NOT EXISTS idx_fnc_standard ON non_conformities(standard_id);
+  `);
+
   db.exec('CREATE INDEX IF NOT EXISTS idx_users_company ON users(company_id);');
 
   return flags;
@@ -701,7 +908,9 @@ export interface AuditEntryInput {
     | 'STANDARD'
     | 'USER'
     | 'COMPANY'
-    | 'AUTH';
+    | 'AUTH'
+    | 'FNC'
+    | 'ATTACHMENT';
   entityId: number;
   entityCode: string;
   action: string;
@@ -739,7 +948,7 @@ export function generateQrToken(prefix = 'DM'): string {
   return `${prefix}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 }
 
-export type DocumentTypeCode = 'PR' | 'PD' | 'COT' | 'OS' | 'OE' | 'CERT';
+export type DocumentTypeCode = 'PR' | 'PD' | 'COT' | 'OS' | 'OE' | 'CERT' | 'FNC';
 
 function ensureDocumentSequencesAndSamples(db: DatabaseSync) {
   const yy = new Date().getFullYear().toString().slice(-2);
@@ -750,6 +959,7 @@ function ensureDocumentSequencesAndSamples(db: DatabaseSync) {
     { type: 'OS', label: 'Ordem de Serviço', prefix: 'OS', pad: 5, start: 4492 },
     { type: 'OE', label: 'Ordem de Execução', prefix: 'OE', pad: 4, start: 100 },
     { type: 'CERT', label: 'Certificado de Calibração', prefix: 'CERT', pad: 5, start: 4492 },
+    { type: 'FNC', label: 'Não Conformidade (TNC)', prefix: 'FNC', pad: 4, start: 0 },
   ];
 
   const ins = db.prepare(`

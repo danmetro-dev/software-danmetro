@@ -17,6 +17,7 @@ import {
   Trash2,
   Save,
   ExternalLink,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   OS_STATUSES,
@@ -25,10 +26,14 @@ import {
   EXECUTION_LOCATIONS,
   DANMETRO_COMPANY,
   DEFAULT_CHECKLIST_QUESTIONS,
+  DECISION_RULES,
+  RECEIPT_CONDITIONS,
+  CLIENT_DEVIATION_DECISIONS,
   getOsStatusConfig,
 } from '@/lib/constants';
 import { formatBRL, formatDateBR, formatDateTimeBR, getDueStatus } from '@/lib/utils';
 import { SignaturePad } from '@/components/SignaturePad';
+import { AttachmentPanel, type AttachmentItem } from '@/components/AttachmentPanel';
 
 export default function OrdemServicoDetailPage() {
   const params = useParams();
@@ -39,15 +44,19 @@ export default function OrdemServicoDetailPage() {
     parts: Array<Record<string, unknown>>;
     checklists: Array<Record<string, unknown>>;
     standardsUsed: Array<Record<string, unknown>>;
+    equipmentRanges?: Array<Record<string, unknown>>;
+    equipmentAccessories?: Array<Record<string, unknown>>;
+    attachments?: AttachmentItem[];
     auditLogs: Array<Record<string, unknown>>;
     qrDataUrl: string | null;
     traceUrl: string | null;
   } | null>(null);
   const [allStandards, setAllStandards] = useState<Array<Record<string, unknown>>>([]);
   const [technicians, setTechnicians] = useState<Array<{ id: number; name: string }>>([]);
-  const [activeTab, setActiveTab] = useState<'dados' | 'padroes' | 'checklist' | 'pecas' | 'assinaturas' | 'auditoria'>('dados');
+  const [activeTab, setActiveTab] = useState<'dados' | 'padroes' | 'checklist' | 'anexos' | 'pecas' | 'assinaturas' | 'auditoria'>('dados');
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState('');
+  const [errorNotice, setErrorNotice] = useState('');
 
   // Editable form state
   const [form, setForm] = useState<Record<string, string>>({});
@@ -80,6 +89,11 @@ export default function OrdemServicoDetailPage() {
       travel_time: String(o.travel_time || ''),
       km_driven: String(o.km_driven || '0'),
       estimated_value: String(o.estimated_value || '0'),
+      decision_rule: String(o.decision_rule || o.equipment_decision_rule || 'NAO_APLICAVEL'),
+      receipt_condition: String(o.receipt_condition || o.protocol_receipt_condition || 'CONFORME'),
+      receipt_deviations: String(o.receipt_deviations || o.protocol_receipt_deviations || ''),
+      client_decision: String(o.client_decision || 'PENDENTE_RETORNO'),
+      certificate_disclaimer: String(o.certificate_disclaimer || o.protocol_disclaimer || ''),
     });
 
     const chkMap: Record<string, string> = {};
@@ -101,8 +115,15 @@ export default function OrdemServicoDetailPage() {
   }, [load]);
 
   const notify = (msg: string) => {
+    setErrorNotice('');
     setSavedNotice(msg);
-    setTimeout(() => setSavedNotice(''), 2500);
+    setTimeout(() => setSavedNotice(''), 3000);
+  };
+
+  const notifyError = (msg: string) => {
+    setSavedNotice('');
+    setErrorNotice(msg);
+    setTimeout(() => setErrorNotice(''), 6000);
   };
 
   const handleSaveDados = async () => {
@@ -157,11 +178,16 @@ export default function OrdemServicoDetailPage() {
 
   const handleLinkStandard = async () => {
     if (!selectedStandardId) return;
-    await fetch(`/api/service-orders/${id}`, {
+    const res = await fetch(`/api/service-orders/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'link_standard', standard_id: Number(selectedStandardId) }),
     });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      notifyError(json.error || 'Padrão bloqueado pelas regras da ISO/IEC 17025.');
+      return;
+    }
     setSelectedStandardId('');
     await load();
     notify('Padrão vinculado para rastreabilidade metrológica!');
@@ -218,7 +244,21 @@ export default function OrdemServicoDetailPage() {
     return <div className="p-8 text-sm text-slate-500">Carregando Ordem de Serviço...</div>;
   }
 
-  const { order, parts, standardsUsed, auditLogs, qrDataUrl, traceUrl } = data;
+  const {
+    order,
+    parts,
+    standardsUsed,
+    equipmentRanges = [],
+    equipmentAccessories = [],
+    attachments = [],
+    auditLogs,
+    qrDataUrl,
+    traceUrl,
+  } = data;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const eqIntervalAgreed =
+    Number(order.calibration_interval_agreed || 0) === 1 ||
+    Number(order.equipment_interval_agreed || 0) === 1;
   const st = getOsStatusConfig(String(order.status));
   const due = getDueStatus(order.due_date as string | null, String(order.status));
   const partsTotal = parts.reduce((acc, p) => acc + Number(p.total_price || 0), 0);
@@ -294,6 +334,13 @@ export default function OrdemServicoDetailPage() {
         <div className="px-4 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2 no-print">
           <CheckCircle2 className="w-4 h-4" />
           {savedNotice}
+        </div>
+      )}
+
+      {errorNotice && (
+        <div className="px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2 no-print">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          {errorNotice}
         </div>
       )}
 
@@ -532,9 +579,10 @@ export default function OrdemServicoDetailPage() {
         {/* Tabs */}
         <div className="border-b border-slate-200 flex gap-1 overflow-x-auto">
           {[
-            { id: 'dados', label: 'Dados Técnicos & Campo' },
+            { id: 'dados', label: 'Dados Técnicos & §7.4.3' },
             { id: 'padroes', label: `Padrões Utilizados (${standardsUsed.length})` },
             { id: 'checklist', label: 'Checklist / Meus Campos' },
+            { id: 'anexos', label: `Fotos & Anexos (${attachments.length})` },
             { id: 'pecas', label: `Peças (${parts.length})` },
             { id: 'assinaturas', label: 'Assinaturas Digitais' },
             { id: 'auditoria', label: `Auditoria (${auditLogs.length})` },
@@ -665,6 +713,64 @@ export default function OrdemServicoDetailPage() {
                   />
                 </div>
 
+                <div className="sm:col-span-2 p-3 rounded-lg bg-amber-50/50 border border-amber-200 space-y-2.5">
+                  <div className="font-bold text-slate-900">
+                    Conformidade ISO/IEC 17025 — Regra de Decisão (§7.1.3) & Desvios no Recebimento (§7.4.3)
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Regra de Decisão (§7.1.3)</label>
+                      <select
+                        value={form.decision_rule || 'NAO_APLICAVEL'}
+                        onChange={(e) => setForm({ ...form, decision_rule: e.target.value })}
+                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                      >
+                        {DECISION_RULES.map((r) => (
+                          <option key={r.code} value={r.code}>{r.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Condição de Recebimento (§7.4.3)</label>
+                      <select
+                        value={form.receipt_condition || 'CONFORME'}
+                        onChange={(e) => setForm({ ...form, receipt_condition: e.target.value })}
+                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                      >
+                        {RECEIPT_CONDITIONS.map((c) => (
+                          <option key={c.code} value={c.code}>{c.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  {form.receipt_condition !== 'CONFORME' && (
+                    <div className="space-y-2">
+                      <input
+                        value={form.receipt_deviations || ''}
+                        onChange={(e) => setForm({ ...form, receipt_deviations: e.target.value })}
+                        placeholder="Desvio encontrado na entrada..."
+                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                      />
+                      <select
+                        value={form.client_decision || 'PENDENTE_RETORNO'}
+                        onChange={(e) => setForm({ ...form, client_decision: e.target.value })}
+                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
+                      >
+                        {CLIENT_DEVIATION_DECISIONS.map((d) => (
+                          <option key={d.code} value={d.code}>{d.label}</option>
+                        ))}
+                      </select>
+                      <textarea
+                        rows={2}
+                        value={form.certificate_disclaimer || ''}
+                        onChange={(e) => setForm({ ...form, certificate_disclaimer: e.target.value })}
+                        placeholder="Ressalva automática que sairá no certificado (deixe vazio para gerar padrão §7.4.3)..."
+                        className="w-full px-2.5 py-1.5 border border-amber-300 rounded-lg bg-white"
+                      />
+                    </div>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:col-span-2 pt-2 border-t border-slate-100">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Hora Entrada</label>
@@ -740,8 +846,45 @@ export default function OrdemServicoDetailPage() {
                         <span className="text-slate-400">Critério:</span> {String(order.equipment_criteria || '—')}
                       </div>
                       <div><span className="text-slate-400">Última Cal.:</span> {formatDateBR(order.equipment_last_cal as string | null)}</div>
-                      <div><span className="text-slate-400">Próxima Cal.:</span> {formatDateBR(order.equipment_next_cal as string | null)}</div>
+                      <div>
+                        <span className="text-slate-400">Próxima Cal.:</span>{' '}
+                        {eqIntervalAgreed && order.equipment_next_cal
+                          ? formatDateBR(order.equipment_next_cal as string)
+                          : 'Sem acordo (§7.8.4.3)'}
+                      </div>
+                      {Boolean(order.equipment_resolution) && (
+                        <div className="col-span-2">
+                          <span className="text-slate-400">Resolução / Indicação:</span>{' '}
+                          {String(order.equipment_resolution)} ({String(order.equipment_reading_type || 'Digital')})
+                        </div>
+                      )}
                     </div>
+                    {equipmentRanges.length > 0 && (
+                      <div className="pt-2 border-t border-slate-100 space-y-1">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">
+                          Faixas Adicionais ({equipmentRanges.length})
+                        </div>
+                        {equipmentRanges.map((r) => (
+                          <div key={String(r.id)} className="text-[11px] bg-slate-50 px-2 py-1 rounded border border-slate-200/80">
+                            <strong>{String(r.quantity)}:</strong> {String(r.range_min || '—')} a {String(r.range_max || '—')} {String(r.unit || '')}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {equipmentAccessories.length > 0 && (
+                      <div className="pt-2 border-t border-slate-100 space-y-1">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">
+                          Acessórios ({equipmentAccessories.length})
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {equipmentAccessories.map((a) => (
+                            <span key={String(a.id)} className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px]">
+                              {String(a.quantity)}x {String(a.name)}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     {qrDataUrl && (
                       <div className="pt-3 border-t border-slate-100 flex items-center gap-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -779,11 +922,18 @@ export default function OrdemServicoDetailPage() {
                 className="flex-1 px-3 py-2 border border-slate-200 rounded-lg bg-white"
               >
                 <option value="">Selecione um padrão do laboratório...</option>
-                {allStandards.map((s) => (
-                  <option key={String(s.id)} value={String(s.id)}>
-                    {String(s.tag)} — {String(s.name)} ({String(s.sector)}) • Cert: {String(s.certificate_number || '—')}
-                  </option>
-                ))}
+                {allStandards.map((s) => {
+                  const validUntil = s.valid_until ? String(s.valid_until).slice(0, 10) : null;
+                  const expired = Boolean(validUntil && validUntil < todayIso);
+                  const blocked = expired || s.status === 'FORA_DE_SERVICO' || s.status === 'CALIBRACAO_EXTERNA';
+                  return (
+                    <option key={String(s.id)} value={String(s.id)}>
+                      {blocked ? '⛔ [BLOQUEADO] ' : ''}
+                      {String(s.tag)} — {String(s.name)} ({String(s.sector)}) • Cert: {String(s.certificate_number || '—')}
+                      {expired ? ` • VENCIDO (${validUntil})` : s.status === 'FORA_DE_SERVICO' ? ' • FORA DE SERVIÇO' : ''}
+                    </option>
+                  );
+                })}
               </select>
               <button
                 onClick={handleLinkStandard}
@@ -858,6 +1008,16 @@ export default function OrdemServicoDetailPage() {
               Salvar Checklist
             </button>
           </div>
+        )}
+
+        {/* TAB: FOTOS & ANEXOS */}
+        {activeTab === 'anexos' && (
+          <AttachmentPanel
+            entityType="OS"
+            entityId={Number(order.id)}
+            attachments={attachments}
+            onChanged={load}
+          />
         )}
 
         {/* TAB: PEÇAS */}

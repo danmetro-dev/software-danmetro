@@ -6,13 +6,21 @@ import { formatDateTimeBR } from '@/lib/utils';
 
 const ENTITY_TYPES = [
   { value: '', label: 'Todas as entidades' },
-  { value: 'OS', label: 'Ordens de Serviço' },
+  { value: 'OS', label: 'Ordens de Serviço (O.S.)' },
   { value: 'QUOTE', label: 'Cotações' },
+  { value: 'CERTIFICATE', label: 'Certificados de Calibração' },
   { value: 'EQUIPMENT', label: 'Equipamentos' },
-  { value: 'PROTOCOL', label: 'Protocolos' },
-  { value: 'STANDARD', label: 'Padrões Lab' },
+  { value: 'STANDARD', label: 'Padrões Lab (RBC)' },
+  { value: 'PROTOCOL', label: 'Protocolos Recebimento (PR)' },
+  { value: 'RETURN_PROTOCOL', label: 'Protocolos Devolução (PD)' },
+  { value: 'EXECUTION_ORDER', label: 'Ordens de Execução (OE)' },
+  { value: 'FNC', label: 'Não Conformidades (FNC §7.10)' },
+  { value: 'ATTACHMENT', label: 'Fotos & Anexos' },
   { value: 'CUSTOMER', label: 'Clientes' },
   { value: 'TICKET', label: 'Chamados' },
+  { value: 'USER', label: 'Usuários' },
+  { value: 'COMPANY', label: 'Empresas' },
+  { value: 'AUTH', label: 'Autenticação / Acessos' },
 ];
 
 const ACTION_COLORS: Record<string, string> = {
@@ -21,6 +29,8 @@ const ACTION_COLORS: Record<string, string> = {
   SIGNED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   STANDARD_USED: 'bg-violet-50 text-violet-700 border-violet-200',
   CONVERTED: 'bg-blue-50 text-blue-700 border-blue-200',
+  AMENDED: 'bg-rose-50 text-rose-700 border-rose-200',
+  DELETED: 'bg-rose-50 text-rose-700 border-rose-200',
   PDF_EXPORTED: 'bg-slate-100 text-slate-700 border-slate-200',
   UPDATED: 'bg-slate-50 text-slate-600 border-slate-200',
 };

@@ -57,8 +57,10 @@ export async function POST(req: NextRequest) {
     INSERT INTO quotes (
       number, revision, customer_id, contact_name, contact_phone, contact_email, contact_department,
       seller_name, commercial_sector, service_type, transport, payment_condition, delivery_term, validity_term,
-      status, next_contact_date, total_value, notes
-    ) VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      status, next_contact_date, total_value, notes,
+      decision_rule, calibration_interval_agreed, calibration_interval_months,
+      capability_confirmed, method_defined, outsourcing_informed
+    ) VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     number,
     Number(body.customer_id),
@@ -76,7 +78,13 @@ export async function POST(req: NextRequest) {
     body.status || 'ABERTO',
     body.next_contact_date || null,
     totalValue,
-    body.notes || null
+    body.notes || null,
+    body.decision_rule || 'NAO_APLICAVEL',
+    body.calibration_interval_agreed ? 1 : 0,
+    body.calibration_interval_months ? Number(body.calibration_interval_months) : null,
+    body.capability_confirmed ? 1 : 0,
+    body.method_defined ? 1 : 0,
+    body.outsourcing_informed ? 1 : 0
   );
 
   const quoteId = Number(info.lastInsertRowid);

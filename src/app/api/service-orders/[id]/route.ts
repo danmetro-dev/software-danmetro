@@ -4,6 +4,11 @@ import { getDb, logAudit } from '@/lib/db';
 import { getOsStatusConfig } from '@/lib/constants';
 import { requireAuth } from '@/lib/auth-server';
 import { BILLING_OS_STATUSES, hasPermission } from '@/lib/rbac';
+import {
+  validateStandardForUse,
+  computeAgreedValidUntil,
+  buildDeviationDisclaimer,
+} from '@/lib/iso17025';
 
 export const runtime = 'nodejs';
 
@@ -34,8 +39,15 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
       e.unit as equipment_unit, e.calibration_points as equipment_points, e.acceptance_criteria as equipment_criteria,
       e.periodicity_days as equipment_periodicity, e.last_calibration_date as equipment_last_cal,
       e.next_calibration_date as equipment_next_cal, e.qr_token as equipment_qr,
+      e.reading_type as equipment_reading_type, e.resolution as equipment_resolution,
+      e.division_d as equipment_division_d, e.verification_e as equipment_verification_e,
+      e.accuracy_class as equipment_accuracy_class, e.decision_rule as equipment_decision_rule,
+      e.calibration_interval_agreed as equipment_interval_agreed,
+      e.calibration_interval_months as equipment_interval_months,
       qt.number as quote_number, qt.status as quote_status, qt.total_value as quote_total,
       pr.number as protocol_number, pr.nfe_entry_number as protocol_nfe, pr.entry_date as protocol_entry_date,
+      pr.receipt_condition as protocol_receipt_condition, pr.receipt_deviations as protocol_receipt_deviations,
+      pr.certificate_disclaimer as protocol_disclaimer,
       tk.number as ticket_number, tk.title as ticket_title
     FROM service_orders so
     JOIN customers c ON c.id = so.customer_id
@@ -66,6 +78,20 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     ORDER BY id DESC LIMIT 60
   `).all(numId);
 
+  const equipmentRanges = order.equipment_id
+    ? db
+        .prepare('SELECT * FROM equipment_ranges WHERE equipment_id = ? ORDER BY id ASC')
+        .all(Number(order.equipment_id))
+    : [];
+  const equipmentAccessories = order.equipment_id
+    ? db
+        .prepare('SELECT * FROM equipment_accessories WHERE equipment_id = ? ORDER BY id ASC')
+        .all(Number(order.equipment_id))
+    : [];
+  const attachments = db
+    .prepare("SELECT * FROM attachments WHERE entity_type = 'OS' AND entity_id = ? ORDER BY id DESC")
+    .all(numId);
+
   let qrDataUrl: string | null = null;
   let traceUrl: string | null = null;
   if (order.equipment_qr) {
@@ -78,6 +104,9 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     parts,
     checklists,
     standardsUsed,
+    equipmentRanges,
+    equipmentAccessories,
+    attachments,
     auditLogs,
     qrDataUrl,
     traceUrl,
@@ -162,18 +191,24 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   }
 
   if (body.action === 'link_standard' && body.standard_id) {
-    const std = db.prepare('SELECT * FROM standard_resources WHERE id = ?').get(Number(body.standard_id)) as Record<string, unknown> | undefined;
-    if (std) {
-      db.prepare('INSERT OR IGNORE INTO service_order_standards (service_order_id, standard_id) VALUES (?, ?)').run(numId, Number(body.standard_id));
-      logAudit(db, {
-        entityType: 'OS',
-        entityId: numId,
-        entityCode: String(existing.number),
-        action: 'STANDARD_USED',
-        actorName: actor,
-        summary: `Padrão ${std.tag} (${std.name}, Cert. ${std.certificate_number || 'N/A'}) vinculado para rastreabilidade metrológica.`,
-      });
+    // ISO/IEC 17025:2017 §6.4.6 & §6.4.9 — Trava automática para padrões vencidos ou fora de serviço
+    const check = validateStandardForUse(db, Number(body.standard_id));
+    if (!check.usable || !check.standard) {
+      return NextResponse.json({ error: check.reason, code: check.code }, { status: 422 });
     }
+    const std = check.standard;
+    db.prepare('INSERT OR IGNORE INTO service_order_standards (service_order_id, standard_id) VALUES (?, ?)').run(
+      numId,
+      Number(body.standard_id)
+    );
+    logAudit(db, {
+      entityType: 'OS',
+      entityId: numId,
+      entityCode: String(existing.number),
+      action: 'STANDARD_USED',
+      actorName: actor,
+      summary: `Padrão ${std.tag} (${std.name}, Cert. ${std.certificate_number || 'N/A'}) vinculado para rastreabilidade metrológica.`,
+    });
     return NextResponse.json({ ok: true });
   }
 
@@ -249,16 +284,52 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
   }
   if (newStatus === 'FIN' && !finalizedAt) {
     finalizedAt = today;
-    // Update equipment calibration dates automatically for end-to-end metrological traceability!
+    // ISO/IEC 17025:2017 §7.8.4.3 — Atualiza last_calibration_date sempre, mas só grava
+    // next_calibration_date se houver acordo formal de intervalo com o cliente!
     if (existing.equipment_id) {
-      const eq = db.prepare('SELECT periodicity_days FROM equipment WHERE id = ?').get(Number(existing.equipment_id)) as { periodicity_days?: number } | undefined;
-      const days = eq?.periodicity_days || 365;
-      const nextDate = new Date();
-      nextDate.setDate(nextDate.getDate() + days);
-      db.prepare('UPDATE equipment SET last_calibration_date = ?, next_calibration_date = ?, updated_at = datetime(\'now\') WHERE id = ?')
-        .run(today, nextDate.toISOString().slice(0, 10), Number(existing.equipment_id));
+      const eq = db
+        .prepare(
+          'SELECT periodicity_days, calibration_interval_agreed, calibration_interval_months FROM equipment WHERE id = ?'
+        )
+        .get(Number(existing.equipment_id)) as
+        | { periodicity_days?: number; calibration_interval_agreed?: number; calibration_interval_months?: number | null }
+        | undefined;
+
+      const osAgreed =
+        body.calibration_interval_agreed !== undefined
+          ? Number(body.calibration_interval_agreed ? 1 : 0)
+          : Number(existing.calibration_interval_agreed || 0);
+      const agreed = osAgreed === 1 || Number(eq?.calibration_interval_agreed || 0) === 1;
+      const months =
+        body.calibration_interval_months !== undefined
+          ? Number(body.calibration_interval_months || 0) || null
+          : existing.calibration_interval_months
+          ? Number(existing.calibration_interval_months)
+          : eq?.calibration_interval_months || null;
+
+      const nextDate = agreed
+        ? computeAgreedValidUntil(today, true, months, eq?.periodicity_days || 365)
+        : null;
+
+      db.prepare(
+        "UPDATE equipment SET last_calibration_date = ?, next_calibration_date = ?, updated_at = datetime('now') WHERE id = ?"
+      ).run(today, nextDate, Number(existing.equipment_id));
     }
   }
+
+  const receiptCondition = String(body.receipt_condition ?? existing.receipt_condition ?? 'CONFORME');
+  const receiptDeviations =
+    body.receipt_deviations !== undefined ? body.receipt_deviations : existing.receipt_deviations;
+  const clientDecision =
+    body.client_decision !== undefined ? body.client_decision : existing.client_decision;
+  const computedDisclaimer = buildDeviationDisclaimer(
+    receiptCondition,
+    receiptDeviations as string | null,
+    clientDecision as string | null,
+    body.certificate_disclaimer !== undefined
+      ? body.certificate_disclaimer
+      : (existing.certificate_disclaimer as string | null)
+  );
 
   db.prepare(`
     UPDATE service_orders SET
@@ -268,6 +339,9 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       needs_billing = ?, estimated_value = ?, due_date = ?, scheduled_date = ?,
       completed_at = ?, finalized_at = ?, check_in_time = ?, check_out_time = ?,
       travel_time = ?, km_driven = ?, certificate_number = ?, protocol_id = ?,
+      decision_rule = ?, calibration_interval_agreed = ?, calibration_interval_months = ?,
+      receipt_condition = ?, receipt_deviations = ?, client_consulted_at = ?,
+      client_decision = ?, certificate_disclaimer = ?,
       updated_at = datetime('now')
     WHERE id = ?
   `).run(
@@ -295,6 +369,22 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     body.km_driven !== undefined ? Number(body.km_driven) : existing.km_driven,
     body.certificate_number !== undefined ? body.certificate_number : existing.certificate_number,
     body.protocol_id !== undefined ? (body.protocol_id ? Number(body.protocol_id) : null) : existing.protocol_id,
+    body.decision_rule ?? existing.decision_rule ?? 'NAO_APLICAVEL',
+    body.calibration_interval_agreed !== undefined
+      ? body.calibration_interval_agreed
+        ? 1
+        : 0
+      : Number(existing.calibration_interval_agreed || 0),
+    body.calibration_interval_months !== undefined
+      ? body.calibration_interval_months
+        ? Number(body.calibration_interval_months)
+        : null
+      : existing.calibration_interval_months,
+    receiptCondition,
+    receiptDeviations ?? null,
+    body.client_consulted_at !== undefined ? body.client_consulted_at : existing.client_consulted_at,
+    clientDecision ?? null,
+    computedDisclaimer,
     numId
   );
 

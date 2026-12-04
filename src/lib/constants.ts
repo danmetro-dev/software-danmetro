@@ -4,9 +4,11 @@ export const DANMETRO_COMPANY = {
   legalName: 'DANIELLI NEVES DE ALENCAR VIDAL PRESTAÇÃO DE SERVIÇOS DE CONSULTORIA',
   cnpj: '24.876.779/0001-71',
   ie: 'ISENTO',
+  address: 'Rua Conselheiro Theodoro, 228B, Zumbi, Recife - PE, 50711-030',
   city: 'Recife - PE',
-  phone: '(81) 3081-6277',
+  phone: '(81) 3037-2266',
   email: 'contato@danmetro.com.br',
+  website: 'www.danmetro.com.br',
   supportHours: '08:30 às 12:00 | 13:15 às 17:30',
 };
 
@@ -202,4 +204,87 @@ export const DOCUMENT_NUMBERING_OVERVIEW = [
   { type: 'OS', name: 'Ordem de Serviço', format: 'OS-AA-NNNNN', example: 'OS-26-04493' },
   { type: 'OE', name: 'Ordem de Execução', format: 'OE-AA-NNNN', example: 'OE-26-0101' },
   { type: 'CERT', name: 'Certificado de Calibração', format: 'CERT-AA-NNNNN', example: 'CERT-26-04493' },
+  { type: 'FNC', name: 'Não Conformidade (TNC)', format: 'FNC-AA-NNNN', example: 'FNC-26-0001' },
 ];
+
+export const DECISION_RULES = [
+  {
+    code: 'NAO_APLICAVEL',
+    label: 'Não aplicável (sem declaração de conformidade)',
+    short: 'Sem declaração',
+    formula: 'Relata apenas resultados e incerteza U',
+  },
+  {
+    code: 'ACEITACAO_SIMPLES',
+    label: 'Aceitação simples (|E| ≤ EMA)',
+    short: '|E| ≤ EMA',
+    formula: '|E| ≤ EMA (risco compartilhado — sem banda de guarda)',
+  },
+  {
+    code: 'BANDA_GUARDA_U',
+    label: 'Banda de guarda conservadora (|E| + U ≤ EMA)',
+    short: '|E| + U ≤ EMA',
+    formula: '|E| + U ≤ EMA (ILAC-G8 — máxima segurança)',
+  },
+  {
+    code: 'APENAS_INCERTEZA',
+    label: 'Critério por incerteza (U ≤ EMA)',
+    short: 'U ≤ EMA',
+    formula: 'U ≤ EMA',
+  },
+  {
+    code: 'CONFORME_CLIENTE',
+    label: 'Regra específica acordada com o cliente',
+    short: 'Acordada c/ cliente',
+    formula: 'Conforme especificação documentada na análise crítica (§7.1.3)',
+  },
+] as const;
+
+export const READING_TYPES = ['Digital', 'Analógico'] as const;
+
+export const STANDARD_STATUSES = [
+  { code: 'DISPONIVEL', label: 'Disponível', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  { code: 'EM_USO', label: 'Em Uso', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+  { code: 'CALIBRACAO_EXTERNA', label: 'Calibração Externa', color: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { code: 'FORA_DE_SERVICO', label: 'Fora de Serviço (§6.4.9)', color: 'bg-rose-50 text-rose-700 border-rose-300' },
+] as const;
+
+export const RECEIPT_CONDITIONS = [
+  { code: 'CONFORME', label: 'Conforme — Apto para calibração', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  { code: 'COM_DESVIO', label: 'Com desvio — Requer consulta ao cliente (§7.4.3)', color: 'bg-amber-50 text-amber-800 border-amber-300' },
+  { code: 'SEM_CONDICOES', label: 'Sem condições de calibração (SCC)', color: 'bg-rose-50 text-rose-700 border-rose-300' },
+] as const;
+
+export const CLIENT_DEVIATION_DECISIONS = [
+  { code: 'PENDENTE_RETORNO', label: 'Aguardando retorno do cliente' },
+  { code: 'PROSSEGUIR_COM_RESSALVA', label: 'Cliente autorizou prosseguir com ressalva no certificado' },
+  { code: 'AGUARDAR_REPARO', label: 'Aguardar manutenção / envio de acessório' },
+  { code: 'DEVOLVER_SEM_CALIBRAR', label: 'Devolver sem calibrar (SCC)' },
+] as const;
+
+export const DANMETRO_REAL_TEMPLATES = [
+  { code: 'SIVS001', label: 'SIVS001 (Rev.05) — Modelo Geral / Pressão / Temp. / Diversos', sector: 'Calibrações diversas' },
+  { code: 'CCD92', label: 'CCD92 (Rev.16) — Balança RBC e Rastreável (FCA.021)', sector: 'Massa' },
+  { code: 'SIVS002', label: 'SIVS002 (Rev.01) — Máquina de Ensaio e Força Geral (FCA.001)', sector: 'Força' },
+  { code: 'CCD95', label: 'CCD95 (Rev.07) — Anel Dinamométrico RBC/Rastreável (FCA.003)', sector: 'Força' },
+  { code: 'CCD04', label: 'CCD04 (Rev.14) — Paquímetro (FCA.008)', sector: 'Dimensional' },
+  { code: 'CCD05', label: 'CCD05 (Rev.08) — Trena e Régua (FCA.004)', sector: 'Dimensional' },
+  { code: 'CCD12', label: 'CCD12 (Rev.09) — Micrômetro (FCA.009)', sector: 'Dimensional' },
+  { code: 'CCD03B', label: 'CCD03B (Rev.08) — Relógio Comparador (FCA.007)', sector: 'Dimensional' },
+  { code: 'CCD08', label: 'CCD08 (Rev.13) — Vidraria (FCA.018)', sector: 'Volume' },
+  { code: 'CCD27', label: 'CCD27 (Rev.18) — pHmetro com Parte Elétrica', sector: 'Físico-químico' },
+  { code: 'CCD60', label: 'CCD60 (Rev.09) — Válvula de Segurança (FCA.025)', sector: 'Pressão' },
+  { code: 'FCA.023', label: 'FCA.023 (Rev.10) — Temperatura e Umidade', sector: 'Temperatura e Umidade' },
+] as const;
+
+export function getDecisionRuleConfig(code: string | null | undefined) {
+  return DECISION_RULES.find((r) => r.code === code) || DECISION_RULES[0];
+}
+
+export function getStandardStatusConfig(code: string | null | undefined) {
+  return STANDARD_STATUSES.find((s) => s.code === code) || STANDARD_STATUSES[0];
+}
+
+export function getReceiptConditionConfig(code: string | null | undefined) {
+  return RECEIPT_CONDITIONS.find((c) => c.code === code) || RECEIPT_CONDITIONS[0];
+}

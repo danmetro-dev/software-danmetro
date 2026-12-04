@@ -27,6 +27,7 @@ import {
   UserCircle2,
   LogOut,
   ChevronDown,
+  Thermometer,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -70,6 +71,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/equipamentos', label: 'Equipamentos & QR', icon: Gauge, permission: 'equipment:view' },
       { href: '/agendamento', label: 'Agenda & Padrões', icon: CalendarClock, permission: 'standards:view' },
+      { href: '/ambiente', label: 'Ambiente (§6.3)', icon: Thermometer, permission: 'standards:view' },
       { href: '/chamados', label: 'Chamados', icon: Headphones, permission: 'tickets:view' },
       { href: '/clientes', label: 'Clientes & Fornecedores', icon: Users, permission: 'customers:view' },
       { href: '/servicos', label: 'Tabela de Serviços', icon: BookOpen, permission: 'catalog:view' },

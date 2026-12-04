@@ -278,7 +278,12 @@ export default function CertificadosPage() {
                             <Lock className="w-3 h-3 text-blue-600" />
                           </span>
                         )}
-                        {String(cc.number)}
+                        <Link
+                          href={`/certificados/${cc.id}`}
+                          className="text-slate-900 hover:text-[#cf8415] hover:underline"
+                        >
+                          {String(cc.number)}
+                        </Link>
                         {Number(cc.revision || 0) > 0 && (
                           <span className="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 text-[10px]">
                             Rev.{String(cc.revision)}

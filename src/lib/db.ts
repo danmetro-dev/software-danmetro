@@ -7,7 +7,7 @@ import { getDefaultDemoPassword, hashPassword } from './password';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const DB_PATH = path.join(DATA_DIR, 'danmetro.db');
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 declare global {
   // eslint-disable-next-line no-var
@@ -741,6 +741,143 @@ function runAdditiveMigrations(db: DatabaseSync): AdditiveMigrationFlags {
     CREATE INDEX IF NOT EXISTS idx_fnc_standard ON non_conformities(standard_id);
   `);
 
+  // =========================================================================
+  // ISO/IEC 17025:2017 — Fase 2 (Ambiente §6.3, Coleta Digital & GUM §7.5/§7.6, Certificados §7.8)
+  // =========================================================================
+  ensureColumns(db, 'calibration_certificates', [
+    ['worksheet_id', 'INTEGER'],
+    ['procedure_text', 'TEXT'],
+    ['signatory_name', 'TEXT'],
+    ['signatory_role', 'TEXT'],
+    ['signatory_registry', 'TEXT'],
+    ['adjustment_performed', 'INTEGER NOT NULL DEFAULT 0'],
+    ['conformity_statement', 'TEXT'],
+    ['opinions_interpretations', 'TEXT'],
+    ['client_supplied_data_note', 'TEXT'],
+    ['outsourced_results_note', 'TEXT'],
+    ['extra_results_json', "TEXT NOT NULL DEFAULT '{}'"],
+  ]);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS lab_rooms (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      sector TEXT NOT NULL,
+      temp_min REAL DEFAULT 18,
+      temp_max REAL DEFAULT 25,
+      humidity_min REAL DEFAULT 30,
+      humidity_max REAL DEFAULT 70,
+      pressure_min REAL DEFAULT 950,
+      pressure_max REAL DEFAULT 1050,
+      thermohygrometer_standard_id INTEGER REFERENCES standard_resources(id) ON DELETE SET NULL,
+      barometer_standard_id INTEGER REFERENCES standard_resources(id) ON DELETE SET NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS environmental_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      room_id INTEGER REFERENCES lab_rooms(id) ON DELETE SET NULL,
+      service_order_id INTEGER REFERENCES service_orders(id) ON DELETE SET NULL,
+      recorded_at TEXT NOT NULL,
+      shift TEXT NOT NULL DEFAULT 'MANHA', -- MANHA, TARDE, IN_LOCO, DATALOGGER
+      location_label TEXT,
+      temp_c REAL,
+      temp_uncertainty TEXT DEFAULT '0,2',
+      humidity_pct REAL,
+      humidity_uncertainty TEXT DEFAULT '3',
+      pressure_hpa REAL,
+      thermohygrometer_tag TEXT,
+      barometer_tag TEXT,
+      within_limits INTEGER NOT NULL DEFAULT 1,
+      alert_note TEXT,
+      recorded_by TEXT NOT NULL,
+      notes TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS calibration_worksheets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      service_order_id INTEGER NOT NULL REFERENCES service_orders(id) ON DELETE CASCADE,
+      certificate_id INTEGER REFERENCES calibration_certificates(id) ON DELETE SET NULL,
+      equipment_id INTEGER REFERENCES equipment(id) ON DELETE SET NULL,
+      template_code TEXT NOT NULL DEFAULT 'SIVS001',
+      procedure_code TEXT,
+      procedure_description TEXT,
+      room_id INTEGER REFERENCES lab_rooms(id) ON DELETE SET NULL,
+      environmental_log_id INTEGER REFERENCES environmental_logs(id) ON DELETE SET NULL,
+      execution_location TEXT DEFAULT 'Laboratório DANMETRO',
+      calibration_date TEXT NOT NULL,
+      start_time TEXT,
+      end_time TEXT,
+      ambient_temp TEXT,
+      ambient_humidity TEXT,
+      ambient_pressure TEXT,
+      reading_type TEXT DEFAULT 'Digital',
+      resolution REAL DEFAULT 0.01,
+      decimal_places INTEGER DEFAULT 2,
+      decision_rule TEXT DEFAULT 'NAO_APLICAVEL',
+      adjustment_performed INTEGER NOT NULL DEFAULT 0,
+      preliminary_checks_json TEXT NOT NULL DEFAULT '{}',
+      standards_snapshot_json TEXT NOT NULL DEFAULT '[]',
+      points_json TEXT NOT NULL DEFAULT '[]',
+      extra_tests_json TEXT NOT NULL DEFAULT '{}',
+      observations TEXT,
+      version INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'EM_COLETA', -- EM_COLETA, CONCLUIDA, APROVADA
+      executor_name TEXT NOT NULL,
+      updated_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS worksheet_revisions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      worksheet_id INTEGER NOT NULL REFERENCES calibration_worksheets(id) ON DELETE CASCADE,
+      version INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      changed_by TEXT NOT NULL,
+      snapshot_json TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_env_logs_room ON environmental_logs(room_id, recorded_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_env_logs_os ON environmental_logs(service_order_id);
+    CREATE INDEX IF NOT EXISTS idx_worksheets_os ON calibration_worksheets(service_order_id);
+    CREATE INDEX IF NOT EXISTS idx_ws_revs_ws ON worksheet_revisions(worksheet_id);
+  `);
+
+  // Seed default Danmetro lab rooms (§6.3) idempotently
+  const roomCount = (db.prepare('SELECT COUNT(*) as c FROM lab_rooms').get() as { c: number }).c;
+  if (roomCount === 0) {
+    const insRoom = db.prepare(`
+      INSERT OR IGNORE INTO lab_rooms (code, name, sector, temp_min, temp_max, humidity_min, humidity_max, pressure_min, pressure_max)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insRoom.run('LAB-DIM', 'Sala Dimensional & Massa', 'Dimensional', 18, 22, 35, 65, 980, 1040);
+    insRoom.run('LAB-TER', 'Sala Temperatura, Umidade & Pressão', 'Temperatura e Umidade', 18, 25, 30, 70, 980, 1040);
+    insRoom.run('LAB-FOR', 'Sala Força & Ensaios Mecânicos', 'Força', 18, 26, 30, 75, 980, 1040);
+    insRoom.run('CAMPO', 'Atendimento In Loco / Cliente (§6.3.5)', 'Calibrações diversas', 10, 40, 20, 85, 900, 1060);
+
+    // Seed 2 initial shift logs for immediate testing
+    const r1 = db.prepare("SELECT id FROM lab_rooms WHERE code = 'LAB-DIM'").get() as { id: number } | undefined;
+    const r2 = db.prepare("SELECT id FROM lab_rooms WHERE code = 'LAB-TER'").get() as { id: number } | undefined;
+    const today = new Date().toISOString().slice(0, 10);
+    if (r1) {
+      db.prepare(`
+        INSERT INTO environmental_logs (room_id, recorded_at, shift, location_label, temp_c, temp_uncertainty, humidity_pct, humidity_uncertainty, pressure_hpa, thermohygrometer_tag, within_limits, recorded_by)
+        VALUES (?, ?, 'MANHA', 'Sala Dimensional & Massa', 20.4, '0,2', 52, '3', 1013, 'DM-0182', 1, 'Paulo Ricardo de Lima Ferreira')
+      `).run(r1.id, `${today}T08:30:00`);
+    }
+    if (r2) {
+      db.prepare(`
+        INSERT INTO environmental_logs (room_id, recorded_at, shift, location_label, temp_c, temp_uncertainty, humidity_pct, humidity_uncertainty, pressure_hpa, thermohygrometer_tag, within_limits, recorded_by)
+        VALUES (?, ?, 'MANHA', 'Sala Temperatura, Umidade & Pressão', 22.1, '0,2', 50, '3', 1013, 'DM-0182', 1, 'Everton Marques')
+      `).run(r2.id, `${today}T08:35:00`);
+    }
+  }
+
   db.exec('CREATE INDEX IF NOT EXISTS idx_users_company ON users(company_id);');
 
   return flags;
@@ -910,7 +1047,9 @@ export interface AuditEntryInput {
     | 'COMPANY'
     | 'AUTH'
     | 'FNC'
-    | 'ATTACHMENT';
+    | 'ATTACHMENT'
+    | 'ENVIRONMENT'
+    | 'WORKSHEET';
   entityId: number;
   entityCode: string;
   action: string;

@@ -18,6 +18,7 @@ import {
   Save,
   ExternalLink,
   AlertTriangle,
+  Calculator,
 } from 'lucide-react';
 import {
   OS_STATUSES,
@@ -309,6 +310,14 @@ export default function OrdemServicoDetailPage() {
               </option>
             ))}
           </select>
+
+          <Link
+            href={`/ordens-servico/${id}/coleta`}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#cf8415] hover:bg-[#b06510] text-white shadow-xs"
+          >
+            <Calculator className="w-3.5 h-3.5" />
+            Folha de Coleta (§7.5 / GUM)
+          </Link>
 
           <a
             href={`https://wa.me/?text=${whatsappText}`}

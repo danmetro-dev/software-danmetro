@@ -142,6 +142,7 @@ export const PAGE_ACCESS_RULES: readonly PageAccessRule[] = [
   { prefix: '/protocolos', permission: 'protocols:view' },
   { prefix: '/protocolos-devolucao', permission: 'protocols:view' },
   { prefix: '/agendamento', permission: 'standards:view' },
+  { prefix: '/ambiente', permission: 'standards:view' },
   { prefix: '/chamados', permission: 'tickets:view' },
   { prefix: '/rastreabilidade', permission: 'audit:view' },
   { prefix: '/usuarios', permission: 'users:view' },

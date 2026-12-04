@@ -9,6 +9,8 @@ const ENTITY_TYPES = [
   { value: 'OS', label: 'Ordens de Serviço (O.S.)' },
   { value: 'QUOTE', label: 'Cotações' },
   { value: 'CERTIFICATE', label: 'Certificados de Calibração' },
+  { value: 'WORKSHEET', label: 'Folhas de Coleta (§7.5 / GUM)' },
+  { value: 'ENVIRONMENT', label: 'Condições Ambientais (§6.3)' },
   { value: 'EQUIPMENT', label: 'Equipamentos' },
   { value: 'STANDARD', label: 'Padrões Lab (RBC)' },
   { value: 'PROTOCOL', label: 'Protocolos Recebimento (PR)' },

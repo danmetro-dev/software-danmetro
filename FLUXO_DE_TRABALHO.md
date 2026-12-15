@@ -174,6 +174,7 @@ Vocês dois podem usar o `agy` para acelerar o desenvolvimento sem perder consis
 3. **Alinhe antes de codar em tarefas grandes:** use `/plan` no `agy` para revisar a arquitetura da sua Issue antes de sair editando arquivos quentes (`db.ts`, `rbac.ts`).
 4. **Valide antes de encerrar a sessão:** peça/rode `npm.cmd run build` e confira `git status` e `git diff --stat` antes do commit.
 5. **Escopo focado:** peça ao `agy` para mexer apenas nos arquivos da sua Issue, evitando alterações paralelas em arquivos que o parceiro esteja editando.
+6. **Mini Forms automático de entrega:** ao final de qualquer alteração, o `agy` abre automaticamente o Mini Formulário interativo (definido em `AGENTS.md` + `.agents/skills/entrega-git-issue/SKILL.md`) para gerar seu commit padronizado, resumo de Pull Request e/ou nova Issue no GitHub sem esquecer nada.
 
 ---
 

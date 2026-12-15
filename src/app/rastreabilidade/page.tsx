@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { ShieldCheck, Search, RefreshCw } from 'lucide-react';
+import { ShieldCheck, Search, RefreshCw, CheckCircle2, AlertTriangle, Lock } from 'lucide-react';
 import { formatDateTimeBR } from '@/lib/utils';
 
 const ENTITY_TYPES = [
@@ -17,12 +17,17 @@ const ENTITY_TYPES = [
   { value: 'RETURN_PROTOCOL', label: 'Protocolos Devolução (PD)' },
   { value: 'EXECUTION_ORDER', label: 'Ordens de Execução (OE)' },
   { value: 'FNC', label: 'Não Conformidades (FNC §7.10)' },
+  { value: 'COMPETENCE', label: 'Competência & Autorizações (§6.2)' },
+  { value: 'DOCUMENT', label: 'Lista Mestra & Métodos (§8.3 / §7.2)' },
+  { value: 'PROVIDER', label: 'Provedores Externos (§6.6)' },
+  { value: 'VALIDITY', label: 'Validade dos Resultados & EP (§7.7)' },
   { value: 'ATTACHMENT', label: 'Fotos & Anexos' },
   { value: 'CUSTOMER', label: 'Clientes' },
   { value: 'TICKET', label: 'Chamados' },
   { value: 'USER', label: 'Usuários' },
   { value: 'COMPANY', label: 'Empresas' },
   { value: 'AUTH', label: 'Autenticação / Acessos' },
+  { value: 'SECURITY', label: 'Cibersegurança & Backups (§7.11)' },
 ];
 
 const ACTION_COLORS: Record<string, string> = {
@@ -33,6 +38,10 @@ const ACTION_COLORS: Record<string, string> = {
   CONVERTED: 'bg-blue-50 text-blue-700 border-blue-200',
   AMENDED: 'bg-rose-50 text-rose-700 border-rose-200',
   DELETED: 'bg-rose-50 text-rose-700 border-rose-200',
+  ACCOUNT_LOCKED: 'bg-rose-100 text-rose-900 border-rose-300',
+  MFA_ENABLED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  MFA_DISABLED: 'bg-orange-50 text-orange-800 border-orange-200',
+  BACKUP_CREATED: 'bg-slate-900 text-[#edb94f] border-slate-800',
   PDF_EXPORTED: 'bg-slate-100 text-slate-700 border-slate-200',
   UPDATED: 'bg-slate-50 text-slate-600 border-slate-200',
 };
@@ -42,24 +51,32 @@ export default function RastreabilidadePage() {
   const [entityType, setEntityType] = useState('');
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
+  const [chain, setChain] = useState<{
+    valid: boolean;
+    totalEntries: number;
+    reason: string;
+    latestHash: string | null;
+  } | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (verifyChain = false) => {
     setLoading(true);
     try {
       const sp = new URLSearchParams();
       if (entityType) sp.set('entityType', entityType);
       if (q.trim()) sp.set('q', q.trim());
+      if (verifyChain) sp.set('verify', '1');
       sp.set('limit', '200');
       const res = await fetch(`/api/audit?${sp.toString()}`);
       const data = await res.json();
       setLogs(data.logs || []);
+      if (data.chainVerification) setChain(data.chainVerification);
     } finally {
       setLoading(false);
     }
   }, [entityType, q]);
 
   useEffect(() => {
-    load();
+    load(true);
   }, [load]);
 
   return (
@@ -74,14 +91,47 @@ export default function RastreabilidadePage() {
             Registro cronológico imutável de todas as criações, mudanças de status, vínculos de padrões, assinaturas e conversões.
           </p>
         </div>
-        <button
-          onClick={load}
-          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          Atualizar
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => load(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg hover:bg-slate-800"
+          >
+            <Lock className="w-3.5 h-3.5 text-[#edb94f]" />
+            Verificar Cadeia SHA-256
+          </button>
+          <button
+            onClick={() => load(false)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Atualizar
+          </button>
+        </div>
       </div>
+
+      {chain && (
+        <div
+          className={`px-4 py-3 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+            chain.valid
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-rose-50 border-rose-300 text-rose-900'
+          }`}
+        >
+          <div className="flex items-center gap-2 font-semibold">
+            {chain.valid ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            )}
+            <span>{chain.reason}</span>
+          </div>
+          {chain.latestHash && (
+            <span className="font-mono text-[10px] opacity-80 shrink-0">
+              Último SHA-256: {chain.latestHash.slice(0, 16)}…
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
@@ -89,7 +139,7 @@ export default function RastreabilidadePage() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Filtrar por código (OS26..., COT26..., DM-...), usuário ou descrição..."
+            placeholder="Filtrar por código (OS-26-..., COT-26-..., CERT-26-..., PAD-...), usuário ou descrição..."
             className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-[#cf8415]"
           />
         </div>
@@ -144,7 +194,13 @@ export default function RastreabilidadePage() {
                     {String(log.actor_name)}
                   </td>
                   <td className="px-4 py-3 text-slate-700 max-w-md">
-                    {String(log.summary)}
+                    <div>{String(log.summary)}</div>
+                    {Boolean(log.entry_hash) && (
+                      <div className="text-[9.5px] font-mono text-slate-400 mt-0.5">
+                        SHA-256: {String(log.entry_hash).slice(0, 16)}…
+                        {Boolean(log.ip_address) ? ` • IP: ${String(log.ip_address)}` : ''}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-[11px] text-slate-500">
                     {log.old_value || log.new_value ? (

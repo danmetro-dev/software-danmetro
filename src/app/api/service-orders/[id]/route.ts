@@ -8,6 +8,8 @@ import {
   validateStandardForUse,
   computeAgreedValidUntil,
   buildDeviationDisclaimer,
+  validatePersonnelAuthorization,
+  findActiveProcedureForContext,
 } from '@/lib/iso17025';
 
 export const runtime = 'nodejs';
@@ -99,6 +101,23 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     qrDataUrl = await QRCode.toDataURL(traceUrl, { width: 180, margin: 1 });
   }
 
+  // ISO/IEC 17025:2017 §6.2.6 — Verifica competência/autorização ativa do técnico atribuído
+  const techName = String(order.technician_name || '').trim();
+  const technicianAuthorization =
+    techName && techName !== 'Não atribuído'
+      ? validatePersonnelAuthorization(db, {
+          userName: techName,
+          sector: String(order.sector || ''),
+          capability: 'execute',
+        })
+      : null;
+
+  // ISO/IEC 17025:2017 §8.3.2 d — Procedimento controlado vigente no ponto de uso
+  const activeProcedure = findActiveProcedureForContext(db, {
+    sector: String(order.sector || ''),
+    summary: String(order.summary || ''),
+  });
+
   return NextResponse.json({
     order,
     parts,
@@ -110,6 +129,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     auditLogs,
     qrDataUrl,
     traceUrl,
+    technicianAuthorization,
+    activeProcedure,
   });
 }
 

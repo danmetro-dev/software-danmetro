@@ -28,6 +28,11 @@ import {
   LogOut,
   ChevronDown,
   Thermometer,
+  UserCheck,
+  FileText,
+  Truck,
+  TrendingUp,
+  Lock,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -78,9 +83,19 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: 'Qualidade & ISO 17025',
+    items: [
+      { href: '/competencia', label: 'Competência (§6.2)', icon: UserCheck, permission: 'competence:view' },
+      { href: '/documentos', label: 'Documentos & Métodos (§8.3)', icon: FileText, permission: 'documents:view' },
+      { href: '/provedores', label: 'Provedores Externos (§6.6)', icon: Truck, permission: 'providers:view' },
+      { href: '/validade', label: 'Validade & EP (§7.7)', icon: TrendingUp, permission: 'validity:view' },
+    ],
+  },
+  {
     label: 'Governança',
     items: [
       { href: '/rastreabilidade', label: 'Trilha de Auditoria', icon: ShieldCheck, permission: 'audit:view' },
+      { href: '/seguranca', label: 'Cibersegurança (§7.11)', icon: Lock, permission: 'security:view' },
       { href: '/usuarios', label: 'Usuários & Empresas', icon: UserCog, permission: 'users:view' },
     ],
   },
@@ -334,7 +349,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="flex items-center gap-2 truncate">
                   <Search className="w-4 h-4 text-slate-400 shrink-0" />
                   <span className="truncate">
-                    Buscar O.S., Cotação, Cliente, TAG, QR ou Padrão...
+                    Buscar O.S., Cotação, Cliente, TAG, Padrão, PTD ou Provedor...
                   </span>
                 </span>
                 <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[11px] font-medium text-slate-500 bg-white border border-slate-200 rounded">
@@ -491,7 +506,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ref={searchInputRef}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Digite número da O.S., Cotação, CNPJ, TAG, Patrimônio, QR Token ou Padrão..."
+                placeholder="Digite O.S., Cotação, CNPJ, TAG, QR, Padrão, PTD/Documento ou Provedor..."
                 className="flex-1 text-sm text-slate-900 outline-none placeholder:text-slate-400"
               />
               <button

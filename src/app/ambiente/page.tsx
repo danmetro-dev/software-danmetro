@@ -34,8 +34,8 @@ export default function AmbientePage() {
     humidity_pct: '',
     humidity_uncertainty: '3',
     pressure_hpa: '1013',
-    thermohygrometer_tag: 'DM-0182',
-    barometer_tag: 'DM-0227',
+    thermohygrometer_tag: 'PAD-TER-01',
+    barometer_tag: 'PAD-PRE-01',
     location_label: '',
     notes: '',
   });
@@ -55,7 +55,7 @@ export default function AmbientePage() {
 
   const [csvForm, setCsvForm] = useState({
     room_id: '',
-    thermohygrometer_tag: 'DM-0182',
+    thermohygrometer_tag: 'PAD-TER-01',
     csv_text: '',
   });
 
@@ -361,7 +361,7 @@ export default function AmbientePage() {
             <input
               value={logForm.thermohygrometer_tag}
               onChange={(e) => setLogForm({ ...logForm, thermohygrometer_tag: e.target.value })}
-              placeholder="DM-0182"
+              placeholder="PAD-TER-01"
               className="w-full px-2.5 py-2 border border-slate-200 rounded-lg"
             />
           </div>

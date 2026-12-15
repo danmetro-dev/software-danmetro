@@ -289,7 +289,7 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
          WHERE id = ?`
       ).run(
         numId,
-        String(freshWs.template_code || 'SIVS001'),
+        String(freshWs.template_code || 'DM-GERAL'),
         String(freshWs.procedure_description || freshWs.procedure_code || ''),
         calDate,
         validUntil,
@@ -320,6 +320,22 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
         .get(Number(existingCert.id)) as Record<string, unknown>;
     } else if (!existingCert) {
       const certNum = nextDocumentNumber(db, 'CERT');
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const osSector = String(os.sector || 'Calibrações diversas');
+      const defaultSig = db
+        .prepare(
+          `SELECT u.name, u.job_title, pa.registry_code
+           FROM personnel_authorizations pa
+           JOIN users u ON u.id = pa.user_id
+           WHERE pa.status = 'ATIVA' AND pa.can_authorize_results = 1 AND u.active = 1
+             AND (pa.valid_until IS NULL OR pa.valid_until >= ?)
+             AND (UPPER(pa.sector) = 'TODOS' OR LOWER(pa.sector) = LOWER(?))
+           ORDER BY CASE WHEN LOWER(pa.sector) = LOWER(?) THEN 0 ELSE 1 END, u.id ASC
+           LIMIT 1`
+        )
+        .get(todayIso, osSector, osSector) as unknown as
+        | { name: string; job_title: string | null; registry_code: string | null }
+        | undefined;
       const ins = db
         .prepare(
           `INSERT INTO calibration_certificates (
@@ -340,9 +356,9 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
           numId,
           Number(os.customer_id),
           os.equipment_id ? Number(os.equipment_id) : null,
-          String(freshWs.template_code || 'SIVS001'),
+          String(freshWs.template_code || 'DM-GERAL'),
           String(freshWs.procedure_description || freshWs.procedure_code || ''),
-          String(os.sector || 'Calibrações diversas'),
+          osSector,
           String(os.service_type || 'Calibração rastreável'),
           calDate,
           validUntil,
@@ -363,9 +379,9 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
           String(freshWs.executor_name || auth.user.name),
           auth.user.name,
           freshWs.observations || null,
-          'Danielli Neves de Alencar Vidal',
-          'Gerente do Laboratório',
-          'Metrologista Certificada SNQC Nº 32210'
+          defaultSig?.name || 'Admin Danmetro',
+          defaultSig?.job_title || 'Responsável Técnico',
+          defaultSig?.registry_code || 'Signatário Autorizado'
         );
       const certId = Number(ins.lastInsertRowid);
       db.prepare('UPDATE calibration_worksheets SET certificate_id = ? WHERE id = ?').run(certId, numId);

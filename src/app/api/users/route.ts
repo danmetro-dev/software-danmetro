@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDb, logAudit } from '@/lib/db';
+import { getDb, getSecuritySettings, logAudit } from '@/lib/db';
 import { hashPassword } from '@/lib/password';
+import { validatePasswordPolicy } from '@/lib/security-password';
 import {
   SAFE_USER_COLUMNS,
+  getClientIp,
   getDefaultCompany,
   getSafeUserById,
   mapSafeUser,
@@ -102,14 +104,22 @@ export async function POST(req: NextRequest) {
       { status: 403 }
     );
   }
-  if (password.length < 6) {
+  const db = getDb();
+  const settings = getSecuritySettings(db);
+  if (Number(settings.require_strong_password) === 1) {
+    const policy = validatePasswordPolicy(password, { email, name });
+    if (!policy.valid) {
+      return NextResponse.json(
+        { error: `Política de senha forte: ${policy.errors[0]}`, policyErrors: policy.errors },
+        { status: 400 }
+      );
+    }
+  } else if (password.length < 8) {
     return NextResponse.json(
-      { error: 'A senha inicial deve ter pelo menos 6 caracteres.' },
+      { error: 'A senha inicial deve ter pelo menos 8 caracteres.' },
       { status: 400 }
     );
   }
-
-  const db = getDb();
 
   const dup = db.prepare('SELECT id FROM users WHERE lower(email) = ?').get(email);
   if (dup) {
@@ -162,6 +172,7 @@ export async function POST(req: NextRequest) {
     entityCode: user.email,
     action: 'CREATED',
     actorName: auth.user.name,
+    ipAddress: getClientIp(req),
     summary: `Usuário ${user.name} (${getRoleMeta(user.role).label}) criado${user.company_name ? ` na empresa ${user.company_name}` : ''}.`,
   });
 

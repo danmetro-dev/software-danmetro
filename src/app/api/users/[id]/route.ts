@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDb, logAudit } from '@/lib/db';
+import { getDb, getSecuritySettings, logAudit } from '@/lib/db';
 import { hashPassword } from '@/lib/password';
-import { getSafeUserById, requireAuth, setSessionCookie } from '@/lib/auth-server';
+import { validatePasswordPolicy } from '@/lib/security-password';
+import {
+  getClientIp,
+  getSafeUserById,
+  requireAuth,
+  revokeAllUserSessions,
+  setSessionCookie,
+} from '@/lib/auth-server';
 import { getRolePermissions, isValidRole, type Role } from '@/lib/rbac';
 import { getRoleMeta } from '@/lib/rbac-labels';
 
@@ -145,9 +152,18 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   let passwordHash: string | null = null;
   const pwd = body.password != null ? String(body.password) : '';
   if (pwd) {
-    if (pwd.length < 6) {
+    const settings = getSecuritySettings(db);
+    if (Number(settings.require_strong_password) === 1) {
+      const policy = validatePasswordPolicy(pwd, { email: newEmail, name: newName });
+      if (!policy.valid) {
+        return NextResponse.json(
+          { error: `Política de senha forte: ${policy.errors[0]}`, policyErrors: policy.errors },
+          { status: 400 }
+        );
+      }
+    } else if (pwd.length < 8) {
       return NextResponse.json(
-        { error: 'A nova senha deve ter pelo menos 6 caracteres.' },
+        { error: 'A nova senha deve ter pelo menos 8 caracteres.' },
         { status: 400 }
       );
     }
@@ -209,6 +225,10 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     target.id
   );
 
+  if (sensitive) {
+    revokeAllUserSessions(db, target.id, auth.user.name);
+  }
+
   const user = getSafeUserById(db, target.id)!;
 
   const roleChanged = newRole !== target.role;
@@ -219,6 +239,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
     entityCode: user.email,
     action: activeChanged ? (newActive ? 'ACTIVATED' : 'DEACTIVATED') : roleChanged ? 'ROLE_CHANGED' : 'UPDATED',
     actorName: auth.user.name,
+    ipAddress: getClientIp(req),
     fieldChanged: roleChanged ? 'role' : activeChanged ? 'active' : null,
     oldValue: roleChanged ? target.role : activeChanged ? String(target.active ? 1 : 0) : null,
     newValue: roleChanged ? newRole : activeChanged ? String(newActive) : null,
@@ -228,14 +249,18 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   const res = NextResponse.json({ user });
   // Se o próprio usuário teve a sessão revogada (ex.: trocou a própria senha ou empresa), reemite o cookie
   if (isSelf && sensitive && user.active) {
-    await setSessionCookie(res, {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      company_id: user.company_id,
-      token_version: newTokenVersion,
-    });
+    await setSessionCookie(
+      res,
+      {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        company_id: user.company_id,
+        token_version: newTokenVersion,
+      },
+      req
+    );
   }
   return res;
 }

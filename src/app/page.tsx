@@ -13,6 +13,9 @@ import {
   Clock,
   Headphones,
   PackageCheck,
+  Sparkles,
+  Award,
+  Lock,
 } from 'lucide-react';
 import { getOsStatusConfig, getQuoteStatusConfig } from '@/lib/constants';
 import { formatBRL, formatDateBR, formatDateTimeBR, getDueStatus } from '@/lib/utils';
@@ -85,6 +88,120 @@ export default function DashboardPage() {
           >
             Ver Kanban de O.S.
             <ArrowRight className="w-3.5 h-3.5 text-[#cf8415]" />
+          </Link>
+        </div>
+      </div>
+
+      {/* Guia Rápido Interativo: Como Usar o Software Danmetro (5 Passos) */}
+      <div className="bg-white rounded-xl border border-amber-200/90 shadow-2xs overflow-hidden">
+        <div className="px-5 py-3.5 bg-gradient-to-r from-slate-900 to-slate-800 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[#edb94f] shrink-0" />
+            <div>
+              <h2 className="text-sm font-bold leading-tight">
+                Guia Rápido: Como Usar o Software Danmetro (Fluxo Didático Ponta a Ponta)
+              </h2>
+              <p className="text-[11px] text-slate-300">
+                Os registros marcados com <span className="font-mono text-[#edb94f]">[EXEMPLO]</span> são 100% fictícios para você explorar cada etapa sem retrabalho.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/usuarios"
+            className="text-[11px] font-semibold text-[#edb94f] hover:underline shrink-0"
+          >
+            Gerenciar equipe &amp; contas →
+          </Link>
+        </div>
+        <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+          <Link
+            href="/protocolos"
+            className="group p-3 rounded-lg bg-slate-50 hover:bg-[#fdf8eb] border border-slate-200 hover:border-[#cf8415]/60 transition-all flex flex-col justify-between gap-1.5"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-[#edb94f]">
+                PASSO 1
+              </span>
+              <PackageCheck className="w-4 h-4 text-slate-400 group-hover:text-[#cf8415]" />
+            </div>
+            <div>
+              <div className="font-bold text-slate-900">Recebimento (§7.4)</div>
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                Veja <strong className="font-mono text-slate-700">PR-26-0001</strong>, confira desvios (§7.4.3) ou gere devolução em 1 clique.
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            href="/cotacoes"
+            className="group p-3 rounded-lg bg-slate-50 hover:bg-[#fdf8eb] border border-slate-200 hover:border-[#cf8415]/60 transition-all flex flex-col justify-between gap-1.5"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-[#edb94f]">
+                PASSO 2
+              </span>
+              <FileSpreadsheet className="w-4 h-4 text-slate-400 group-hover:text-[#cf8415]" />
+            </div>
+            <div>
+              <div className="font-bold text-slate-900">Cotação → O.S. (§7.1)</div>
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                Abra <strong className="font-mono text-slate-700">COT-26-0002</strong> e clique em &ldquo;Aprovar e Gerar O.S.&rdquo;.
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            href="/ordens-servico"
+            className="group p-3 rounded-lg bg-slate-50 hover:bg-[#fdf8eb] border border-slate-200 hover:border-[#cf8415]/60 transition-all flex flex-col justify-between gap-1.5"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-[#edb94f]">
+                PASSO 3
+              </span>
+              <ClipboardList className="w-4 h-4 text-slate-400 group-hover:text-[#cf8415]" />
+            </div>
+            <div>
+              <div className="font-bold text-slate-900">Bancada &amp; GUM (§7.5)</div>
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                Abra <strong className="font-mono text-slate-700">OS-26-00002</strong>, leia o PTD na bancada e lance a Folha GUM.
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            href="/certificados"
+            className="group p-3 rounded-lg bg-slate-50 hover:bg-[#fdf8eb] border border-slate-200 hover:border-[#cf8415]/60 transition-all flex flex-col justify-between gap-1.5"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-[#edb94f]">
+                PASSO 4
+              </span>
+              <Award className="w-4 h-4 text-slate-400 group-hover:text-[#cf8415]" />
+            </div>
+            <div>
+              <div className="font-bold text-slate-900">Certificado (§7.8)</div>
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                Emita <strong className="font-mono text-slate-700">CERT-26-00001</strong> com SHA-256 ou teste Emenda em <strong className="font-mono text-slate-700">CERT-26-00002</strong>.
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            href="/seguranca"
+            className="group p-3 rounded-lg bg-slate-50 hover:bg-[#fdf8eb] border border-slate-200 hover:border-[#cf8415]/60 transition-all flex flex-col justify-between gap-1.5"
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-[#edb94f]">
+                PASSO 5
+              </span>
+              <Lock className="w-4 h-4 text-slate-400 group-hover:text-[#cf8415]" />
+            </div>
+            <div>
+              <div className="font-bold text-slate-900">Qualidade &amp; Segurança</div>
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                Ative 2FA no perfil, gere backup AES-256-GCM e explore Cartas §7.7 e Matriz §6.2.
+              </p>
+            </div>
           </Link>
         </div>
       </div>

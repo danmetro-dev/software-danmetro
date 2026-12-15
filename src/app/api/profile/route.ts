@@ -72,14 +72,18 @@ export async function PATCH(req: NextRequest) {
     const tv = db.prepare('SELECT token_version FROM users WHERE id = ?').get(user.id) as
       | { token_version: number | null }
       | undefined;
-    await setSessionCookie(res, {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      company_id: user.company_id,
-      token_version: Number(tv?.token_version || 1),
-    });
+    await setSessionCookie(
+      res,
+      {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        company_id: user.company_id,
+        token_version: Number(tv?.token_version || 1),
+      },
+      req
+    );
   }
   return res;
 }

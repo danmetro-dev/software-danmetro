@@ -1,12 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDb } from '@/lib/db';
-import { getSessionContext } from '@/lib/auth-server';
+import { checkRateLimit, getDb, logSecurityEvent } from '@/lib/db';
+import { getClientIp, getSessionContext } from '@/lib/auth-server';
 
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ token: string }> }) {
   const { token } = await ctx.params;
   const db = getDb();
+  const { context } = await getSessionContext(req);
+  const isAuthenticated = Boolean(context);
+
+  // Rate limit no endpoint público de QR (previne enumeração/raspagem em massa)
+  if (!isAuthenticated) {
+    const ip = getClientIp(req);
+    const rl = checkRateLimit(db, `qr:ip:${ip}`, 60, 5 * 60 * 1000, 10 * 60 * 1000);
+    if (!rl.allowed) {
+      logSecurityEvent(db, {
+        eventType: 'RATE_LIMIT_BLOCKED',
+        severity: 'MEDIUM',
+        ipAddress: ip,
+        summary: `Rate limit atingido na consulta pública de etiquetas QR pelo IP ${ip}.`,
+      });
+      return NextResponse.json(
+        { error: 'Limite de consultas públicas atingido. Tente novamente em alguns minutos.' },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+      );
+    }
+  }
 
   const equipment = db
     .prepare(
@@ -21,8 +41,6 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ token: stri
     return NextResponse.json({ error: 'Etiqueta QR não encontrada.' }, { status: 404 });
   }
 
-  const { context } = await getSessionContext(req);
-  const isAuthenticated = Boolean(context);
   const publicQrEnabled = Number(equipment.public_qr_enabled || 0) === 1;
   const intervalAgreed = Number(equipment.calibration_interval_agreed || 0) === 1;
 

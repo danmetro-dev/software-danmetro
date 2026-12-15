@@ -34,6 +34,7 @@ export default function CertificadoDetailPage() {
     equipmentRanges: Array<Record<string, unknown>>;
     qrDataUrl: string | null;
     traceUrl: string | null;
+    authorizedSignatories?: Array<Record<string, unknown>>;
   } | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -44,9 +45,9 @@ export default function CertificadoDetailPage() {
   const [editForm, setEditForm] = useState({
     interested_party: '',
     procedure_text: '',
-    signatory_name: 'Danielli Neves de Alencar Vidal',
-    signatory_role: 'Gerente do Laboratório',
-    signatory_registry: 'Metrologista Certificada SNQC Nº 32210',
+    signatory_name: 'Admin Danmetro',
+    signatory_role: 'Responsável Técnico',
+    signatory_registry: 'Signatário Autorizado',
     conformity_statement: '',
     opinions_interpretations: '',
     client_supplied_data_note: '',
@@ -69,9 +70,9 @@ export default function CertificadoDetailPage() {
     setEditForm({
       interested_party: String(c.interested_party || c.customer_name || ''),
       procedure_text: String(c.procedure_text || 'Calibração realizada conforme procedimento interno PTD vigente.'),
-      signatory_name: String(c.signatory_name || 'Danielli Neves de Alencar Vidal'),
-      signatory_role: String(c.signatory_role || 'Gerente do Laboratório'),
-      signatory_registry: String(c.signatory_registry || 'Metrologista Certificada SNQC Nº 32210'),
+      signatory_name: String(c.signatory_name || 'Admin Danmetro'),
+      signatory_role: String(c.signatory_role || 'Responsável Técnico'),
+      signatory_registry: String(c.signatory_registry || 'Signatário Autorizado'),
       conformity_statement: String(c.conformity_statement || ''),
       opinions_interpretations: String(c.opinions_interpretations || ''),
       client_supplied_data_note: String(c.client_supplied_data_note || ''),
@@ -185,7 +186,7 @@ export default function CertificadoDetailPage() {
     return <div className="p-8 text-sm text-slate-500">Carregando Certificado de Calibração...</div>;
   }
 
-  const { certificate: cc, revisions, qrDataUrl } = data;
+  const { certificate: cc, revisions, qrDataUrl, authorizedSignatories = [] } = data;
   const stCfg = CERTIFICATE_STATUSES.find((s) => s.code === cc.status) || CERTIFICATE_STATUSES[0];
   const isLocked = cc.status === 'EMITIDO' || cc.status === 'ENVIADO';
   const intervalAgreed = Number(cc.calibration_interval_agreed || 0) === 1;
@@ -244,7 +245,7 @@ export default function CertificadoDetailPage() {
               )}
             </div>
             <p className="text-xs text-slate-500">
-              {String(cc.customer_trade_name || cc.customer_name)} • Modelo {String(cc.template_code || 'SIVS001')}
+              {String(cc.customer_trade_name || cc.customer_name)} • Modelo {String(cc.template_code || 'DM-GERAL')}
             </p>
           </div>
         </div>
@@ -318,7 +319,7 @@ export default function CertificadoDetailPage() {
 
       {/* =====================================================================
           OFFICIAL DANMETRO CALIBRATION CERTIFICATE (ISO/IEC 17025:2017 §7.8)
-          Fiel aos modelos reais SIVS001 / CCD92 / 2601757 / 2604945
+          Modelos técnicos DM-GERAL / CCD92 / DM-FORCA / CCD / FCA
          ===================================================================== */}
       <div className="bg-white rounded-xl border border-slate-300 p-6 sm:p-8 shadow-sm max-w-[920px] mx-auto text-slate-900 text-[11px] leading-snug space-y-4 print:border-0 print:shadow-none print:p-0">
         {/* Top Brand + Title Bar */}
@@ -644,7 +645,7 @@ export default function CertificadoDetailPage() {
             </tbody>
           </table>
 
-          {/* Pressure Summary Row (SIVS001 style) */}
+          {/* Pressure Summary Row (DM-GERAL style) */}
           {pressureExtra && (
             <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-300 flex items-center justify-around font-semibold">
               <span>Erro fiducial: {String(pressureExtra.fiducial_error_pct ?? '—')} %</span>
@@ -691,13 +692,13 @@ export default function CertificadoDetailPage() {
         {/* Signatory Block */}
         <div className="pt-6 text-center space-y-0.5 print-break-inside-avoid">
           <div className="w-64 mx-auto border-t border-slate-800 pt-1.5 font-bold text-xs">
-            {String(cc.signatory_name || 'Danielli Neves de Alencar Vidal')}
+            {String(cc.signatory_name || 'Admin Danmetro')}
           </div>
           <div className="text-[10.5px] text-slate-700">
-            {String(cc.signatory_role || 'Gerente do Laboratório')}
+            {String(cc.signatory_role || 'Responsável Técnico')}
           </div>
           <div className="text-[10.5px] font-bold text-slate-900">
-            {String(cc.signatory_registry || 'Metrologista Certificada SNQC Nº 32210')}
+            {String(cc.signatory_registry || 'Signatário Autorizado')}
           </div>
           {Boolean(cc.verifier_name || cc.emitted_by) && (
             <div className="text-[9.5px] text-slate-500 pt-1">
@@ -719,7 +720,7 @@ export default function CertificadoDetailPage() {
         <div className="pt-3 border-t border-slate-300 flex items-center justify-between text-[9px] text-slate-500">
           <div>
             <div className="font-semibold text-slate-700">
-              {String(cc.template_code || 'SIVS001')} — ISO/IEC 17025:2017
+              {String(cc.template_code || 'DM-GERAL')} — ISO/IEC 17025:2017
             </div>
             <div>
               {DANMETRO_COMPANY.address} - Fone: {DANMETRO_COMPANY.phone} - {DANMETRO_COMPANY.website}
@@ -762,23 +763,70 @@ export default function CertificadoDetailPage() {
                 className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg disabled:bg-slate-50"
               />
             </div>
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">Signatário Autorizado</label>
-              <input
-                disabled={isLocked}
-                value={editForm.signatory_name}
-                onChange={(e) => setEditForm({ ...editForm, signatory_name: e.target.value })}
-                className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg disabled:bg-slate-50"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">Registro (SNQC / CREA)</label>
-              <input
-                disabled={isLocked}
-                value={editForm.signatory_registry}
-                onChange={(e) => setEditForm({ ...editForm, signatory_registry: e.target.value })}
-                className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg disabled:bg-slate-50"
-              />
+            <div className="sm:col-span-2">
+              <div className="flex items-center justify-between mb-1">
+                <label className="block font-semibold text-slate-600">
+                  Signatário Autorizado (§6.2.6 / §7.8.1.1)
+                </label>
+                <Link
+                  href="/competencia"
+                  className="text-[11px] font-semibold text-[#cf8415] hover:underline"
+                >
+                  Gerenciar Matriz §6.2 →
+                </Link>
+              </div>
+              {authorizedSignatories.length > 0 && !isLocked && (
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const selected = authorizedSignatories.find(
+                      (s) => String(s.user_id) === e.target.value
+                    );
+                    if (!selected) return;
+                    setEditForm((prev) => ({
+                      ...prev,
+                      signatory_name: String(selected.name || prev.signatory_name),
+                      signatory_role: String(selected.job_title || 'Signatário Autorizado'),
+                      signatory_registry: String(selected.registry_code || prev.signatory_registry),
+                    }));
+                  }}
+                  className="w-full px-2.5 py-1.5 mb-2 border border-emerald-300 bg-emerald-50/50 rounded-lg text-emerald-950 font-medium"
+                >
+                  <option value="">
+                    ↳ Preencher automaticamente da Matriz de Competência ({authorizedSignatories.length} habilitado
+                    {authorizedSignatories.length === 1 ? '' : 's'})...
+                  </option>
+                  {authorizedSignatories.map((sig) => (
+                    <option key={String(sig.id)} value={String(sig.user_id)}>
+                      {String(sig.name)} — {String(sig.job_title || 'Signatário')} ({String(sig.sector)}
+                      {sig.registry_code ? ` • ${String(sig.registry_code)}` : ''})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  disabled={isLocked}
+                  value={editForm.signatory_name}
+                  onChange={(e) => setEditForm({ ...editForm, signatory_name: e.target.value })}
+                  placeholder="Nome do signatário"
+                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg disabled:bg-slate-50"
+                />
+                <input
+                  disabled={isLocked}
+                  value={editForm.signatory_role}
+                  onChange={(e) => setEditForm({ ...editForm, signatory_role: e.target.value })}
+                  placeholder="Cargo / Função"
+                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg disabled:bg-slate-50"
+                />
+                <input
+                  disabled={isLocked}
+                  value={editForm.signatory_registry}
+                  onChange={(e) => setEditForm({ ...editForm, signatory_registry: e.target.value })}
+                  placeholder="Registro SNQC / CREA"
+                  className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg disabled:bg-slate-50"
+                />
+              </div>
             </div>
             <div className="sm:col-span-2">
               <label className="block font-semibold text-slate-600 mb-1">

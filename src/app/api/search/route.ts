@@ -108,6 +108,24 @@ export async function GET(req: NextRequest) {
   `).all(like, like, like) as Array<Record<string, unknown>>)
     : [];
 
+  const documents = hasPermission(role, 'documents:view')
+    ? (db.prepare(`
+    SELECT id, code, title, doc_category, sector, revision, status
+    FROM controlled_documents
+    WHERE code LIKE ? OR title LIKE ? OR sector LIKE ? OR external_reference LIKE ?
+    ORDER BY CASE WHEN status = 'VIGENTE' THEN 0 ELSE 1 END, id DESC LIMIT 5
+  `).all(like, like, like, like) as Array<Record<string, unknown>>)
+    : [];
+
+  const providers = hasPermission(role, 'providers:view')
+    ? (db.prepare(`
+    SELECT id, code, name, cnpj, provider_type, qualification_status, accreditation_code
+    FROM external_providers
+    WHERE code LIKE ? OR name LIKE ? OR cnpj LIKE ? OR accreditation_code LIKE ? OR scope_services LIKE ?
+    ORDER BY id DESC LIMIT 4
+  `).all(like, like, like, like, like) as Array<Record<string, unknown>>)
+    : [];
+
   const results = [
     ...orders.map((o) => ({
       type: 'OS',
@@ -131,7 +149,7 @@ export async function GET(req: NextRequest) {
       title: `${cc.number} — ${cc.customer_name}`,
       subtitle: `Certificado de Calibração • ${cc.sector}`,
       badge: String(cc.status),
-      href: `/certificados`,
+      href: `/certificados/${cc.id}`,
     })),
     ...quotes.map((qt) => ({
       type: 'COTACAO',
@@ -180,6 +198,22 @@ export async function GET(req: NextRequest) {
       subtitle: `${st.sector} • Cert: ${st.certificate_number || '—'}`,
       badge: 'Padrão Lab',
       href: `/agendamento`,
+    })),
+    ...documents.map((doc) => ({
+      type: 'DOCUMENTO',
+      id: doc.id,
+      title: `${doc.code} Rev.${String(doc.revision).padStart(2, '0')} — ${doc.title}`,
+      subtitle: `${doc.doc_category}${doc.sector ? ` • ${doc.sector}` : ''} (§8.3)`,
+      badge: String(doc.status),
+      href: `/documentos`,
+    })),
+    ...providers.map((prov) => ({
+      type: 'PROVEDOR',
+      id: prov.id,
+      title: `${prov.code} — ${prov.name}`,
+      subtitle: `${prov.provider_type}${prov.accreditation_code ? ` • ${prov.accreditation_code}` : ''}${prov.cnpj ? ` • ${prov.cnpj}` : ''}`,
+      badge: String(prov.qualification_status),
+      href: `/provedores`,
     })),
   ];
 

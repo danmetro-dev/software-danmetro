@@ -103,7 +103,7 @@ export default function ServicosPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Código *</label>
-                  <input required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} placeholder="Ex.: 05.00010" className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+                  <input required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} placeholder="Ex.: SRV-TEMP-01" className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Procedimento (PTD)</label>

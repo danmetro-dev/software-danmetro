@@ -16,6 +16,10 @@ import {
   AlertTriangle,
   ShieldCheck,
   Sliders,
+  FileText,
+  UserCheck,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   DANMETRO_REAL_TEMPLATES,
@@ -70,10 +74,17 @@ export default function FolhaColetaPage() {
   const [standardsUsed, setStandardsUsed] = useState<Array<Record<string, unknown>>>([]);
   const [latestEnvLogs, setLatestEnvLogs] = useState<Array<Record<string, unknown>>>([]);
   const [revisions, setRevisions] = useState<Array<Record<string, unknown>>>([]);
+  const [activeProcedure, setActiveProcedure] = useState<Record<string, unknown> | null>(null);
+  const [executorAuthorization, setExecutorAuthorization] = useState<{
+    authorized: boolean;
+    reason?: string;
+    authorization?: Record<string, unknown>;
+  } | null>(null);
+  const [showProcDrawer, setShowProcDrawer] = useState(false);
 
   // Worksheet Form Fields
   const [meta, setMeta] = useState({
-    template_code: 'SIVS001',
+    template_code: 'DM-GERAL',
     procedure_code: 'PTD-001',
     procedure_description: '',
     execution_location: 'Laboratório DANMETRO',
@@ -104,7 +115,7 @@ export default function FolhaColetaPage() {
 
   const [points, setPoints] = useState<EditablePoint[]>([]);
 
-  // Extra Tests: Balance (FCA.021 / CCD92) & Pressure (SIVS001)
+  // Extra Tests: Balance (FCA.021 / CCD92) & Pressure (DM-GERAL)
   const [balanceTest, setBalanceTest] = useState({
     eccentricity_load: '',
     pos1: '',
@@ -147,7 +158,7 @@ export default function FolhaColetaPage() {
       const defaultStdK = String(primaryStd?.coverage_factor_k || '2').replace(',', '.');
 
       setMeta({
-        template_code: String(ws.template_code || 'SIVS001'),
+        template_code: String(ws.template_code || 'DM-GERAL'),
         procedure_code: String(ws.procedure_code || 'PTD-001'),
         procedure_description: String(ws.procedure_description || ''),
         execution_location: String(ws.execution_location || 'Laboratório DANMETRO'),
@@ -258,6 +269,8 @@ export default function FolhaColetaPage() {
       setStandardsUsed(data.standardsUsed || []);
       setLatestEnvLogs(data.latestEnvLogs || []);
       setRevisions(data.revisions || []);
+      setActiveProcedure(data.activeProcedure || null);
+      setExecutorAuthorization(data.executorAuthorization || null);
 
       if (data.worksheet) {
         hydrateFromWorksheet(data.worksheet, data.standardsUsed || []);
@@ -533,6 +546,101 @@ export default function FolhaColetaPage() {
             <CheckCircle2 className="w-4 h-4 shrink-0" />
           )}
           {notice.text}
+        </div>
+      )}
+
+      {/* Compact ISO 17025 Bench Bar: Procedimento Vigente (§8.3.2 d) & Competência do Executor (§6.2.6) */}
+      {(activeProcedure || executorAuthorization) && (
+        <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {activeProcedure && (
+                <div
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold ${
+                    activeProcedure.status === 'OBSOLETO'
+                      ? 'bg-rose-50 border-rose-300 text-rose-800'
+                      : 'bg-sky-50 border-sky-200 text-sky-900'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {String(activeProcedure.code)} Rev.{String(activeProcedure.revision).padStart(2, '0')} (
+                    {String(activeProcedure.status)}) — {String(activeProcedure.title)}
+                  </span>
+                </div>
+              )}
+              {executorAuthorization && (
+                <div
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold ${
+                    executorAuthorization.authorized
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-amber-50 border-amber-300 text-amber-900'
+                  }`}
+                >
+                  <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {executorAuthorization.authorized
+                      ? `Executor autorizado (§6.2.6): ${meta.executor_name || String(order.technician_name || '—')}`
+                      : executorAuthorization.reason || 'Verificar autorização na Matriz §6.2'}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {activeProcedure &&
+                activeProcedure.status === 'VIGENTE' &&
+                meta.procedure_code !== String(activeProcedure.code) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMeta((prev) => ({
+                        ...prev,
+                        procedure_code: String(activeProcedure.code),
+                        procedure_description: `Calibração realizada conforme ${activeProcedure.code} Rev.${String(activeProcedure.revision).padStart(2, '0')} — ${activeProcedure.title}.`,
+                      }))
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-[#fdf8eb] border border-[#f4d68c] text-[#8c4911] font-semibold hover:bg-[#faecc7]"
+                  >
+                    Aplicar {String(activeProcedure.code)} na folha
+                  </button>
+                )}
+              {Boolean(activeProcedure?.content_body) && (
+                <button
+                  type="button"
+                  onClick={() => setShowProcDrawer((prev) => !prev)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold"
+                >
+                  {showProcDrawer ? (
+                    <>
+                      Ocultar PTD <ChevronUp className="w-3.5 h-3.5" />
+                    </>
+                  ) : (
+                    <>
+                      Consultar PTD na Bancada (§8.3.2 d) <ChevronDown className="w-3.5 h-3.5" />
+                    </>
+                  )}
+                </button>
+              )}
+              <Link
+                href="/documentos"
+                className="text-[11px] font-semibold text-slate-600 hover:text-[#cf8415] underline underline-offset-2"
+              >
+                Lista Mestra
+              </Link>
+            </div>
+          </div>
+
+          {showProcDrawer && Boolean(activeProcedure?.content_body) && (
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700 whitespace-pre-line max-h-52 overflow-y-auto">
+              {activeProcedure?.status === 'OBSOLETO' && (
+                <div className="mb-2 px-2.5 py-1.5 rounded bg-rose-100 border border-rose-300 text-rose-900 font-bold">
+                  DOCUMENTO OBSOLETO — PROIBIDO PARA USO EM CALIBRAÇÃO (§8.3.2 e)
+                </div>
+              )}
+              {String(activeProcedure?.content_body)}
+            </div>
+          )}
         </div>
       )}
 
@@ -1032,7 +1140,7 @@ export default function FolhaColetaPage() {
         </div>
       )}
 
-      {/* Optional Pressure Cycles Block (SIVS001 — Erro fiducial, Histerese, Repetitividade) */}
+      {/* Optional Pressure Cycles Block (DM-GERAL — Erro fiducial, Histerese, Repetitividade) */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 text-xs">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <label className="flex items-center gap-2 font-bold text-slate-900 cursor-pointer">

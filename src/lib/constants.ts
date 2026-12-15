@@ -198,12 +198,12 @@ export const CERTIFICATE_STATUSES = [
 ];
 
 export const DOCUMENT_NUMBERING_OVERVIEW = [
-  { type: 'PR', name: 'Protocolo de Recebimento', format: 'PR-AA-NNNN', example: 'PR-26-0690' },
-  { type: 'PD', name: 'Protocolo de Devolução', format: 'PD-AA-NNNN', example: 'PD-26-0570' },
-  { type: 'COT', name: 'Cotação Comercial', format: 'COT-AA-NNNN', example: 'COT-26-0981' },
-  { type: 'OS', name: 'Ordem de Serviço', format: 'OS-AA-NNNNN', example: 'OS-26-04493' },
-  { type: 'OE', name: 'Ordem de Execução', format: 'OE-AA-NNNN', example: 'OE-26-0101' },
-  { type: 'CERT', name: 'Certificado de Calibração', format: 'CERT-AA-NNNNN', example: 'CERT-26-04493' },
+  { type: 'PR', name: 'Protocolo de Recebimento', format: 'PR-AA-NNNN', example: 'PR-26-0001' },
+  { type: 'PD', name: 'Protocolo de Devolução', format: 'PD-AA-NNNN', example: 'PD-26-0001' },
+  { type: 'COT', name: 'Cotação Comercial', format: 'COT-AA-NNNN', example: 'COT-26-0001' },
+  { type: 'OS', name: 'Ordem de Serviço', format: 'OS-AA-NNNNN', example: 'OS-26-00001' },
+  { type: 'OE', name: 'Ordem de Execução', format: 'OE-AA-NNNN', example: 'OE-26-0001' },
+  { type: 'CERT', name: 'Certificado de Calibração', format: 'CERT-AA-NNNNN', example: 'CERT-26-00001' },
   { type: 'FNC', name: 'Não Conformidade (TNC)', format: 'FNC-AA-NNNN', example: 'FNC-26-0001' },
 ];
 
@@ -263,18 +263,18 @@ export const CLIENT_DEVIATION_DECISIONS = [
 ] as const;
 
 export const DANMETRO_REAL_TEMPLATES = [
-  { code: 'SIVS001', label: 'SIVS001 (Rev.05) — Modelo Geral / Pressão / Temp. / Diversos', sector: 'Calibrações diversas' },
-  { code: 'CCD92', label: 'CCD92 (Rev.16) — Balança RBC e Rastreável (FCA.021)', sector: 'Massa' },
-  { code: 'SIVS002', label: 'SIVS002 (Rev.01) — Máquina de Ensaio e Força Geral (FCA.001)', sector: 'Força' },
-  { code: 'CCD95', label: 'CCD95 (Rev.07) — Anel Dinamométrico RBC/Rastreável (FCA.003)', sector: 'Força' },
-  { code: 'CCD04', label: 'CCD04 (Rev.14) — Paquímetro (FCA.008)', sector: 'Dimensional' },
-  { code: 'CCD05', label: 'CCD05 (Rev.08) — Trena e Régua (FCA.004)', sector: 'Dimensional' },
-  { code: 'CCD12', label: 'CCD12 (Rev.09) — Micrômetro (FCA.009)', sector: 'Dimensional' },
-  { code: 'CCD03B', label: 'CCD03B (Rev.08) — Relógio Comparador (FCA.007)', sector: 'Dimensional' },
-  { code: 'CCD08', label: 'CCD08 (Rev.13) — Vidraria (FCA.018)', sector: 'Volume' },
-  { code: 'CCD27', label: 'CCD27 (Rev.18) — pHmetro com Parte Elétrica', sector: 'Físico-químico' },
-  { code: 'CCD60', label: 'CCD60 (Rev.09) — Válvula de Segurança (FCA.025)', sector: 'Pressão' },
-  { code: 'FCA.023', label: 'FCA.023 (Rev.10) — Temperatura e Umidade', sector: 'Temperatura e Umidade' },
+  { code: 'DM-GERAL', label: 'DM-GERAL — Modelo Geral / Pressão / Temp. / Diversos', sector: 'Calibrações diversas' },
+  { code: 'CCD92', label: 'CCD92 — Balança RBC e Rastreável (FCA.021)', sector: 'Massa' },
+  { code: 'DM-FORCA', label: 'DM-FORCA — Máquina de Ensaio e Força Geral (FCA.001)', sector: 'Força' },
+  { code: 'CCD95', label: 'CCD95 — Anel Dinamométrico RBC/Rastreável (FCA.003)', sector: 'Força' },
+  { code: 'CCD04', label: 'CCD04 — Paquímetro (FCA.008)', sector: 'Dimensional' },
+  { code: 'CCD05', label: 'CCD05 — Trena e Régua (FCA.004)', sector: 'Dimensional' },
+  { code: 'CCD12', label: 'CCD12 — Micrômetro (FCA.009)', sector: 'Dimensional' },
+  { code: 'CCD03B', label: 'CCD03B — Relógio Comparador (FCA.007)', sector: 'Dimensional' },
+  { code: 'CCD08', label: 'CCD08 — Vidraria (FCA.018)', sector: 'Volume' },
+  { code: 'CCD27', label: 'CCD27 — pHmetro com Parte Elétrica', sector: 'Físico-químico' },
+  { code: 'CCD60', label: 'CCD60 — Válvula de Segurança (FCA.025)', sector: 'Pressão' },
+  { code: 'FCA.023', label: 'FCA.023 — Temperatura e Umidade', sector: 'Temperatura e Umidade' },
 ] as const;
 
 export function getDecisionRuleConfig(code: string | null | undefined) {
@@ -288,3 +288,68 @@ export function getStandardStatusConfig(code: string | null | undefined) {
 export function getReceiptConditionConfig(code: string | null | undefined) {
   return RECEIPT_CONDITIONS.find((c) => c.code === code) || RECEIPT_CONDITIONS[0];
 }
+
+// =========================================================================
+// ISO/IEC 17025:2017 — Fase 3 (Competência §6.2, Documentos §8.3, Provedores §6.6, Validade §7.7)
+// =========================================================================
+
+export const TRAINING_RECORD_TYPES = [
+  { code: 'FORMACAO', label: 'Formação / Qualificação' },
+  { code: 'TREINAMENTO', label: 'Treinamento Técnico / SGQ' },
+  { code: 'SUPERVISAO', label: 'Supervisão Prática (§6.2.5 d)' },
+  { code: 'MONITORAMENTO', label: 'Monitoramento de Competência (§6.2.5 f)' },
+] as const;
+
+export const EFFICACY_STATUSES = [
+  { code: 'EFICAZ', label: 'Eficaz', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  { code: 'PENDENTE', label: 'Pendente de avaliação', color: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { code: 'NAO_EFICAZ', label: 'Não eficaz (retreinar)', color: 'bg-rose-50 text-rose-700 border-rose-200' },
+] as const;
+
+export const CONTROLLED_DOC_CATEGORIES = [
+  { code: 'PTD', label: 'Procedimento Técnico (PTD)' },
+  { code: 'POP', label: 'Procedimento Operacional (POP)' },
+  { code: 'MANUAL', label: 'Manual da Qualidade (MQ)' },
+  { code: 'FORMULARIO', label: 'Formulário / Ficha (FCA / CCD)' },
+  { code: 'INSTRUCAO', label: 'Instrução de Trabalho (IT)' },
+  { code: 'NORMA_EXTERNA', label: 'Norma / Documento Externo' },
+] as const;
+
+export const CONTROLLED_DOC_STATUSES = [
+  { code: 'ELABORACAO', label: 'Em Elaboração', color: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { code: 'VIGENTE', label: 'Vigente', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  { code: 'OBSOLETO', label: 'Obsoleto (§8.3.2 f)', color: 'bg-rose-50 text-rose-700 border-rose-200' },
+] as const;
+
+export const PROVIDER_TYPES = [
+  { code: 'LAB_CALIBRACAO_RBC', label: 'Lab. Calibração RBC (Padrões)' },
+  { code: 'LAB_TERCEIRIZADO', label: 'Lab. Parceiro / Terceirizado' },
+  { code: 'PROVEDOR_EP', label: 'Provedor de Ensaio de Proficiência (ISO 17043)' },
+  { code: 'PRODUTOR_MRC', label: 'Produtor de MRC (ISO 17034)' },
+  { code: 'MANUTENCAO', label: 'Manutenção / Assistência Técnica' },
+  { code: 'FORNECEDOR_CRITICO', label: 'Fornecedor de Consumíveis / Insumos' },
+] as const;
+
+export const PROVIDER_QUALIFICATION_STATUSES = [
+  { code: 'QUALIFICADO', label: 'Qualificado', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  { code: 'EM_AVALIACAO', label: 'Em Avaliação', color: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { code: 'CONDICIONAL', label: 'Condicional (Monitorar)', color: 'bg-orange-50 text-orange-800 border-orange-200' },
+  { code: 'BLOQUEADO', label: 'Bloqueado / Reprovado', color: 'bg-rose-50 text-rose-700 border-rose-200' },
+] as const;
+
+export const PROVIDER_EVAL_TYPES = [
+  { code: 'RECEBIMENTO_CERTIFICADO', label: 'Análise Crítica de Certificado RBC (§6.6.2 c)' },
+  { code: 'RECEBIMENTO_PRODUTO', label: 'Inspeção de Recebimento de Produto/Serviço' },
+  { code: 'SELECAO', label: 'Avaliação Inicial / Seleção' },
+  { code: 'REAVALIACAO_PERIODICA', label: 'Reavaliação Periódica Anual' },
+] as const;
+
+export const VALIDITY_METHOD_TYPES = [
+  { code: 'CARTA_CONTROLE', label: 'Carta de Controle de Padrão (§7.7.1 d)' },
+  { code: 'CHECAGEM_INTERMEDIARIA', label: 'Checagem Intermediária (§7.7.1 e)' },
+  { code: 'ENSAIO_PROFICIENCIA', label: 'Ensaio de Proficiência / EP (§7.7.2 a)' },
+  { code: 'COMPARACAO_INTRALAB', label: 'Comparação Intralaboratorial (§7.7.1 j)' },
+  { code: 'REPLICATA', label: 'Calibração / Ensaio Replicado (§7.7.1 f)' },
+  { code: 'RECALIBRACAO_RETIDO', label: 'Recalibração de Item Retido (§7.7.1 g)' },
+  { code: 'CORRELACAO', label: 'Correlação de Características (§7.7.1 h)' },
+] as const;

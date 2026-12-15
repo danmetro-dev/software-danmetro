@@ -57,12 +57,38 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     qrDataUrl = await QRCode.toDataURL(traceUrl, { width: 160, margin: 1 });
   }
 
+  // ISO/IEC 17025:2017 §6.2.6 / §7.8.1.1 — Lista de signatários autorizados ativos para este setor
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const certSector = String(certificate.sector || '');
+  const rawSignatories = db
+    .prepare(
+      `SELECT pa.id, pa.user_id, pa.sector, pa.procedure_code, pa.can_authorize_results,
+              pa.can_opinions, pa.can_analyze_conformity, pa.registry_code, pa.valid_until,
+              u.name, u.job_title, u.role
+       FROM personnel_authorizations pa
+       JOIN users u ON u.id = pa.user_id
+       WHERE pa.status = 'ATIVA' AND pa.can_authorize_results = 1 AND u.active = 1
+         AND (pa.valid_until IS NULL OR pa.valid_until >= ?)
+         AND (UPPER(pa.sector) = 'TODOS' OR LOWER(pa.sector) = LOWER(?) OR LOWER(?) LIKE '%' || LOWER(pa.sector) || '%')
+       ORDER BY CASE WHEN LOWER(pa.sector) = LOWER(?) THEN 0 WHEN UPPER(pa.sector) = 'TODOS' THEN 1 ELSE 2 END, u.name ASC`
+    )
+    .all(todayIso, certSector, certSector, certSector) as Array<Record<string, unknown>>;
+
+  const seenUsers = new Set<number>();
+  const authorizedSignatories = rawSignatories.filter((row) => {
+    const uid = Number(row.user_id);
+    if (seenUsers.has(uid)) return false;
+    seenUsers.add(uid);
+    return true;
+  });
+
   return NextResponse.json({
     certificate,
     revisions,
     equipmentRanges,
     qrDataUrl,
     traceUrl,
+    authorizedSignatories,
   });
 }
 

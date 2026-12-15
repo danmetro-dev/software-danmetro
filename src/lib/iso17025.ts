@@ -230,3 +230,202 @@ export function computeCertificateHash(cert: Record<string, unknown>): string {
   });
   return crypto.createHash('sha256').update(canonical).digest('hex');
 }
+
+export type PersonnelCapability =
+  | 'execute'
+  | 'develop_validate'
+  | 'analyze_conformity'
+  | 'opinions'
+  | 'authorize_results';
+
+export interface PersonnelAuthorizationResult {
+  authorized: boolean;
+  reason?: string;
+  code?: 'NO_USER' | 'NO_AUTH_FOR_SECTOR' | 'EXPIRED' | 'MISSING_CAPABILITY';
+  authorization?: Record<string, unknown>;
+  user?: Record<string, unknown>;
+}
+
+const CAPABILITY_COLUMN: Record<PersonnelCapability, string> = {
+  execute: 'can_execute',
+  develop_validate: 'can_develop_validate',
+  analyze_conformity: 'can_analyze_conformity',
+  opinions: 'can_opinions',
+  authorize_results: 'can_authorize_results',
+};
+
+const CAPABILITY_LABEL: Record<PersonnelCapability, string> = {
+  execute: 'executar calibrações/ensaios',
+  develop_validate: 'desenvolver/verificar/validar métodos (§6.2.6 a)',
+  analyze_conformity: 'analisar resultados e declarar conformidade (§6.2.6 b)',
+  opinions: 'emitir opiniões e interpretações (§6.2.6 b / §7.8.7.1)',
+  authorize_results: 'analisar criticamente e autorizar/emitir certificados (§6.2.6 c)',
+};
+
+/**
+ * ISO/IEC 17025:2017 §6.2.6 / §7.8.1.1 / §7.8.7.1
+ * Verifica na Matriz de Competência se o colaborador possui autorização ATIVA e NÃO VENCIDA
+ * para o setor (ou escopo global 'TODOS') e para a capacidade específica exigida.
+ */
+export function validatePersonnelAuthorization(
+  db: DatabaseSync,
+  params: {
+    userId?: number | null;
+    userName?: string | null;
+    sector?: string | null;
+    procedureCode?: string | null;
+    capability: PersonnelCapability;
+    referenceDateIso?: string;
+  }
+): PersonnelAuthorizationResult {
+  let user: Record<string, unknown> | undefined;
+  if (params.userId) {
+    user = db
+      .prepare('SELECT id, name, email, role, job_title, sector, active FROM users WHERE id = ?')
+      .get(params.userId) as Record<string, unknown> | undefined;
+  } else if (params.userName && params.userName.trim() && params.userName !== 'Não atribuído') {
+    user = db
+      .prepare('SELECT id, name, email, role, job_title, sector, active FROM users WHERE LOWER(name) = LOWER(?) LIMIT 1')
+      .get(params.userName.trim()) as Record<string, unknown> | undefined;
+  }
+
+  if (!user) {
+    return {
+      authorized: false,
+      code: 'NO_USER',
+      reason: `Colaborador "${params.userName || params.userId || 'não definido'}" não localizado no cadastro de pessoal (§6.2).`,
+    };
+  }
+
+  const refDate = (params.referenceDateIso || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const sector = (params.sector || '').trim();
+  const proc = (params.procedureCode || '').trim();
+
+  const authRows = db
+    .prepare(
+      `SELECT * FROM personnel_authorizations
+       WHERE user_id = ? AND status = 'ATIVA'
+       ORDER BY CASE WHEN LOWER(sector) = LOWER(?) THEN 0 WHEN UPPER(sector) = 'TODOS' THEN 1 ELSE 2 END, id DESC`
+    )
+    .all(Number(user.id), sector) as Array<Record<string, unknown>>;
+
+  const matchingScope = authRows.filter((row) => {
+    const rowSector = String(row.sector || '').trim();
+    const sectorMatch =
+      !sector ||
+      rowSector.toUpperCase() === 'TODOS' ||
+      rowSector.toLowerCase() === sector.toLowerCase() ||
+      sector.toLowerCase().includes(rowSector.toLowerCase()) ||
+      rowSector.toLowerCase().includes(sector.toLowerCase());
+    if (!sectorMatch) return false;
+
+    const rowProc = String(row.procedure_code || '').trim();
+    if (proc && rowProc) {
+      return rowProc.toLowerCase() === proc.toLowerCase();
+    }
+    return true;
+  });
+
+  if (matchingScope.length === 0) {
+    return {
+      authorized: false,
+      code: 'NO_AUTH_FOR_SECTOR',
+      user,
+      reason: `Bloqueio ISO 17025 (§6.2.6): ${user.name} não possui autorização ativa na Matriz de Competência para o setor "${sector || 'Geral'}"${proc ? ` (${proc})` : ''}.`,
+    };
+  }
+
+  const col = CAPABILITY_COLUMN[params.capability];
+  const withCap = matchingScope.filter((r) => Number(r[col] || 0) === 1);
+  if (withCap.length === 0) {
+    return {
+      authorized: false,
+      code: 'MISSING_CAPABILITY',
+      user,
+      authorization: matchingScope[0],
+      reason: `Bloqueio ISO 17025 (§6.2.6): ${user.name} não está autorizado(a) a ${CAPABILITY_LABEL[params.capability]} no setor "${sector || 'Geral'}".`,
+    };
+  }
+
+  const nonExpired = withCap.find((r) => {
+    const vu = r.valid_until ? String(r.valid_until).slice(0, 10) : null;
+    return !vu || vu >= refDate;
+  });
+
+  if (!nonExpired) {
+    const expiredRow = withCap[0];
+    return {
+      authorized: false,
+      code: 'EXPIRED',
+      user,
+      authorization: expiredRow,
+      reason: `Bloqueio ISO 17025 (§6.2.5 / §6.2.6): a autorização de ${user.name} para ${CAPABILITY_LABEL[params.capability]} venceu em ${expiredRow.valid_until}.`,
+    };
+  }
+
+  return {
+    authorized: true,
+    user,
+    authorization: nonExpired,
+  };
+}
+
+/**
+ * ISO/IEC 17025:2017 §7.7.2 — Erro Normalizado (En) para Ensaios de Proficiência e Comparações Interlaboratoriais.
+ * En = (x_lab - x_ref) / sqrt(U_lab^2 + U_ref^2)
+ * Critério normativo: |En| <= 1,0 => SATISFATORIO; |En| > 1,0 => INSATISFATORIO.
+ */
+export function calculateNormalizedErrorEn(
+  labValue: number,
+  labUncertainty: number,
+  refValue: number,
+  refUncertainty: number
+): { en: number; result: 'SATISFATORIO' | 'INSATISFATORIO'; warning: boolean } {
+  const denom = Math.sqrt(Math.max(0, labUncertainty) ** 2 + Math.max(0, refUncertainty) ** 2);
+  const enRaw = denom > 0 ? (labValue - refValue) / denom : labValue === refValue ? 0 : 99.99;
+  const en = Math.round(enRaw * 100) / 100;
+  const absEn = Math.abs(en);
+  return {
+    en,
+    result: absEn <= 1.0 ? 'SATISFATORIO' : 'INSATISFATORIO',
+    warning: absEn >= 0.8 && absEn <= 1.0,
+  };
+}
+
+/**
+ * ISO/IEC 17025:2017 §8.3.2 d / §7.2.1.2 — Localiza o procedimento controlado vigente para uma grandeza ou código PTD.
+ */
+export function findActiveProcedureForContext(
+  db: DatabaseSync,
+  params: { procedureCode?: string | null; sector?: string | null; summary?: string | null }
+): Record<string, unknown> | null {
+  let code = (params.procedureCode || '').trim();
+  if (!code && params.summary) {
+    const m = params.summary.match(/\b(PTD-\d+|POP-\d+|FCA\.\d+|CCD\d+[A-Z]?|DM-[A-Z]+)\b/i);
+    if (m) code = m[1].toUpperCase();
+  }
+
+  if (code) {
+    const exact = db
+      .prepare(
+        `SELECT * FROM controlled_documents
+         WHERE LOWER(code) = LOWER(?)
+         ORDER BY CASE WHEN status = 'VIGENTE' THEN 0 ELSE 1 END, revision DESC LIMIT 1`
+      )
+      .get(code) as Record<string, unknown> | undefined;
+    if (exact) return exact;
+  }
+
+  if (params.sector) {
+    const bySector = db
+      .prepare(
+        `SELECT * FROM controlled_documents
+         WHERE doc_category = 'PTD' AND status = 'VIGENTE' AND LOWER(sector) = LOWER(?)
+         ORDER BY revision DESC, id ASC LIMIT 1`
+      )
+      .get(params.sector.trim()) as Record<string, unknown> | undefined;
+    if (bySector) return bySector;
+  }
+
+  return null;
+}

@@ -18,6 +18,8 @@ export interface AuthUser {
   is_technician: boolean;
   is_seller: boolean;
   active: boolean;
+  mfa_enabled?: boolean;
+  must_change_password?: boolean;
   last_login_at: string | null;
   created_at: string;
   updated_at: string | null;

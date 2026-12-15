@@ -19,6 +19,10 @@ import {
   ExternalLink,
   AlertTriangle,
   Calculator,
+  UserCheck,
+  FileText,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   OS_STATUSES,
@@ -51,7 +55,15 @@ export default function OrdemServicoDetailPage() {
     auditLogs: Array<Record<string, unknown>>;
     qrDataUrl: string | null;
     traceUrl: string | null;
+    technicianAuthorization?: {
+      authorized: boolean;
+      reason?: string;
+      code?: string;
+      authorization?: Record<string, unknown>;
+    } | null;
+    activeProcedure?: Record<string, unknown> | null;
   } | null>(null);
+  const [showProcedureBody, setShowProcedureBody] = useState(false);
   const [allStandards, setAllStandards] = useState<Array<Record<string, unknown>>>([]);
   const [technicians, setTechnicians] = useState<Array<{ id: number; name: string }>>([]);
   const [activeTab, setActiveTab] = useState<'dados' | 'padroes' | 'checklist' | 'anexos' | 'pecas' | 'assinaturas' | 'auditoria'>('dados');
@@ -255,6 +267,8 @@ export default function OrdemServicoDetailPage() {
     auditLogs,
     qrDataUrl,
     traceUrl,
+    technicianAuthorization,
+    activeProcedure,
   } = data;
   const todayIso = new Date().toISOString().slice(0, 10);
   const eqIntervalAgreed =
@@ -561,6 +575,158 @@ export default function OrdemServicoDetailPage() {
           </div>
         </div>
 
+        {/* ISO/IEC 17025:2017 Point-of-Use Strip (§6.2.6 Competência & §8.3.2 d Procedimento Vigente) */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+          {/* Competência do Técnico (§6.2.6) */}
+          <div
+            className={`rounded-xl border p-3.5 flex items-start justify-between gap-3 ${
+              !technicianAuthorization
+                ? 'bg-slate-50 border-slate-200'
+                : technicianAuthorization.authorized
+                ? 'bg-emerald-50/70 border-emerald-200'
+                : 'bg-rose-50 border-rose-200'
+            }`}
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <UserCheck
+                className={`w-4 h-4 shrink-0 mt-0.5 ${
+                  !technicianAuthorization
+                    ? 'text-slate-400'
+                    : technicianAuthorization.authorized
+                    ? 'text-emerald-600'
+                    : 'text-rose-600'
+                }`}
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-slate-900">Competência do Técnico (§6.2.6)</span>
+                  {technicianAuthorization?.authorized && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      AUTORIZADO
+                    </span>
+                  )}
+                  {technicianAuthorization && !technicianAuthorization.authorized && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                      PENDÊNCIA §6.2.6
+                    </span>
+                  )}
+                </div>
+                {!technicianAuthorization ? (
+                  <p className="text-slate-500 mt-0.5">
+                    Nenhum técnico atribuído ainda. Selecione um colaborador habilitado na aba Dados.
+                  </p>
+                ) : technicianAuthorization.authorized ? (
+                  <p className="text-emerald-900/90 mt-0.5">
+                    <strong>{String(order.technician_name)}</strong> autorizado(a) para{' '}
+                    <strong>{String(order.sector)}</strong>
+                    {technicianAuthorization.authorization?.valid_until
+                      ? ` • Válido até ${formatDateBR(String(technicianAuthorization.authorization.valid_until))}`
+                      : ''}
+                    {technicianAuthorization.authorization?.registry_code
+                      ? ` • ${String(technicianAuthorization.authorization.registry_code)}`
+                      : ''}
+                  </p>
+                ) : (
+                  <p className="text-rose-800 mt-0.5">{technicianAuthorization.reason}</p>
+                )}
+              </div>
+            </div>
+            <Link
+              href="/competencia"
+              className="shrink-0 text-[11px] font-semibold text-slate-700 hover:text-[#cf8415] underline underline-offset-2"
+            >
+              Matriz §6.2
+            </Link>
+          </div>
+
+          {/* Procedimento no Ponto de Uso (§8.3.2 d) */}
+          <div
+            className={`rounded-xl border p-3.5 space-y-2 ${
+              !activeProcedure
+                ? 'bg-slate-50 border-slate-200'
+                : activeProcedure.status === 'OBSOLETO'
+                ? 'bg-rose-50 border-rose-300'
+                : 'bg-sky-50/60 border-sky-200'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <FileText
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    !activeProcedure
+                      ? 'text-slate-400'
+                      : activeProcedure.status === 'OBSOLETO'
+                      ? 'text-rose-600'
+                      : 'text-sky-700'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-slate-900">Procedimento no Ponto de Uso (§8.3.2 d)</span>
+                    {activeProcedure && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          activeProcedure.status === 'OBSOLETO'
+                            ? 'bg-rose-100 text-rose-800 border-rose-300'
+                            : 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                        }`}
+                      >
+                        {String(activeProcedure.code)} Rev.{String(activeProcedure.revision).padStart(2, '0')} •{' '}
+                        {String(activeProcedure.status)}
+                      </span>
+                    )}
+                  </div>
+                  {activeProcedure ? (
+                    <p
+                      className={`mt-0.5 ${
+                        activeProcedure.status === 'OBSOLETO' ? 'text-rose-800 font-semibold' : 'text-slate-700'
+                      }`}
+                    >
+                      {activeProcedure.status === 'OBSOLETO'
+                        ? `ATENÇÃO (§8.3.2 e): ${String(activeProcedure.code)} está OBSOLETO — não utilizar em calibração!`
+                        : String(activeProcedure.title)}
+                    </p>
+                  ) : (
+                    <p className="text-slate-500 mt-0.5">
+                      Nenhum PTD vigente encontrado automaticamente para o setor {String(order.sector)}.
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {Boolean(activeProcedure?.content_body) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowProcedureBody((prev) => !prev)}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    {showProcedureBody ? (
+                      <>
+                        Ocultar <ChevronUp className="w-3 h-3" />
+                      </>
+                    ) : (
+                      <>
+                        Ler PTD <ChevronDown className="w-3 h-3" />
+                      </>
+                    )}
+                  </button>
+                )}
+                <Link
+                  href="/documentos"
+                  className="text-[11px] font-semibold text-slate-700 hover:text-[#cf8415] underline underline-offset-2"
+                >
+                  Lista Mestra
+                </Link>
+              </div>
+            </div>
+            {showProcedureBody && Boolean(activeProcedure?.content_body) && (
+              <div className="p-3 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-700 whitespace-pre-line max-h-48 overflow-y-auto">
+                {String(activeProcedure?.content_body)}
+              </div>
+            )}
+          </div>
+        </div>
+
         {/* Timeline Milestones */}
         <div className="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
           <div>
@@ -631,7 +797,7 @@ export default function OrdemServicoDetailPage() {
                   <input
                     value={form.certificate_number || ''}
                     onChange={(e) => setForm({ ...form, certificate_number: e.target.value })}
-                    placeholder="Ex.: CERT-26-4487"
+                    placeholder="Ex.: CERT-26-00001"
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                   />
                 </div>

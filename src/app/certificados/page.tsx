@@ -37,7 +37,7 @@ export default function CertificadosPage() {
 
   const [form, setForm] = useState({
     service_order_id: '',
-    template_code: 'SIVS001',
+    template_code: 'DM-GERAL',
     ambient_temp: '',
     ambient_humidity: '',
     ambient_pressure: '',
@@ -90,7 +90,7 @@ export default function CertificadosPage() {
     setModalOpen(false);
     setForm({
       service_order_id: '',
-      template_code: 'SIVS001',
+      template_code: 'DM-GERAL',
       ambient_temp: '',
       ambient_humidity: '',
       ambient_pressure: '',
@@ -197,7 +197,7 @@ export default function CertificadosPage() {
             Blindagem ISO/IEC 17025:2017 ativa & Modelos reais Danmetro catalogados
           </div>
           <p className="mt-0.5 leading-relaxed">
-            Modelos oficiais (<strong>SIVS001</strong>, <strong>CCD92 Balança</strong>, <strong>SIVS002 Força</strong>, <strong>CCD04/05/08/12/27/60</strong> e fichas <strong>FCA</strong>) já disponíveis. A emissão exige segregação entre Executante e Signatário Autorizado (§6.2.6), gera hash SHA-256 e bloqueia alterações diretas exigindo Emenda formal (§7.8.8).
+            Modelos oficiais Danmetro (<strong>DM-GERAL</strong>, <strong>CCD92 Balança</strong>, <strong>DM-FORCA Força</strong>, <strong>CCD04/05/08/12/27/60</strong> e fichas <strong>FCA</strong>) já disponíveis. A emissão exige segregação entre Executante e Signatário Autorizado (§6.2.6), gera hash SHA-256 e bloqueia alterações diretas exigindo Emenda formal (§7.8.8).
           </p>
         </div>
       </div>
@@ -291,7 +291,7 @@ export default function CertificadosPage() {
                         )}
                       </div>
                       <div className="text-[10px] font-sans text-slate-400">
-                        Modelo: {String(cc.template_code || 'SIVS001')}
+                        Modelo: {String(cc.template_code || 'DM-GERAL')}
                         {Number(cc.revisions_count || 0) > 0 && ` • ${cc.revisions_count} snapshot(s)`}
                       </div>
                     </td>

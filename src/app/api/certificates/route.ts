@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb, logAudit, nextDocumentNumber } from '@/lib/db';
 import { requireAuth } from '@/lib/auth-server';
-import { computeAgreedValidUntil, computeCertificateHash } from '@/lib/iso17025';
+import {
+  computeAgreedValidUntil,
+  computeCertificateHash,
+  validatePersonnelAuthorization,
+} from '@/lib/iso17025';
 
 export const runtime = 'nodejs';
 
@@ -161,7 +165,7 @@ export async function POST(req: NextRequest) {
       body.service_order_id ? Number(body.service_order_id) : null,
       customerId,
       equipmentId,
-      body.template_code || 'SIVS001',
+      body.template_code || 'DM-GERAL',
       sector,
       calibrationType,
       calDate,
@@ -320,7 +324,11 @@ export async function PATCH(req: NextRequest) {
     body.verifier_name !== undefined ? body.verifier_name : existing.verifier_name || ''
   ).trim();
 
-  // ISO/IEC 17025:2017 §6.2.6 & §7.8.1.1 — Segregação de funções e autorização na emissão
+  let autoSignatoryName = existing.signatory_name ? String(existing.signatory_name) : null;
+  let autoSignatoryRole = existing.signatory_role ? String(existing.signatory_role) : null;
+  let autoSignatoryRegistry = existing.signatory_registry ? String(existing.signatory_registry) : null;
+
+  // ISO/IEC 17025:2017 §6.2.6, §7.8.1.1 & §7.8.7.1 — Segregação de funções + Matriz de Competência
   if (newStatus === 'EMITIDO' && currentStatus !== 'EMITIDO') {
     if (!AUTHORIZED_SIGNATORY_ROLES.has(auth.user.role)) {
       return NextResponse.json(
@@ -330,6 +338,24 @@ export async function PATCH(req: NextRequest) {
         },
         { status: 403 }
       );
+    }
+    const authCheck = validatePersonnelAuthorization(db, {
+      userId: auth.user.id,
+      sector: String(existing.sector || ''),
+      capability: 'authorize_results',
+    });
+    if (!authCheck.authorized) {
+      return NextResponse.json({ error: authCheck.reason, code: authCheck.code }, { status: 403 });
+    }
+    if (existing.opinions_interpretations && String(existing.opinions_interpretations).trim()) {
+      const opCheck = validatePersonnelAuthorization(db, {
+        userId: auth.user.id,
+        sector: String(existing.sector || ''),
+        capability: 'opinions',
+      });
+      if (!opCheck.authorized) {
+        return NextResponse.json({ error: opCheck.reason, code: opCheck.code }, { status: 403 });
+      }
     }
     if (!verifierName) {
       verifierName = auth.user.name;
@@ -345,6 +371,11 @@ export async function PATCH(req: NextRequest) {
         },
         { status: 422 }
       );
+    }
+    if (!autoSignatoryName) autoSignatoryName = auth.user.name;
+    if (!autoSignatoryRole) autoSignatoryRole = auth.user.job_title || 'Signatário Autorizado';
+    if (!autoSignatoryRegistry && authCheck.authorization?.registry_code) {
+      autoSignatoryRegistry = String(authCheck.authorization.registry_code);
     }
   }
 
@@ -399,6 +430,7 @@ export async function PATCH(req: NextRequest) {
       calibration_interval_agreed = ?, calibration_interval_months = ?,
       decision_rule = ?, certificate_disclaimer = ?,
       executor_name = ?, typist_name = ?, verifier_name = ?, notes = ?,
+      signatory_name = ?, signatory_role = ?, signatory_registry = ?,
       emitted_at = ?, emitted_by = ?,
       updated_at = datetime('now')
      WHERE id = ?`
@@ -417,6 +449,9 @@ export async function PATCH(req: NextRequest) {
     body.typist_name !== undefined ? body.typist_name : existing.typist_name,
     verifierName || null,
     body.notes !== undefined ? body.notes : existing.notes,
+    autoSignatoryName,
+    autoSignatoryRole,
+    autoSignatoryRegistry,
     emittedAt || null,
     emittedBy || null,
     id

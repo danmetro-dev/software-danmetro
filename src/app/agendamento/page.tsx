@@ -743,7 +743,7 @@ export default function AgendamentoPage() {
                   <input
                     value={editStdForm.calibrating_lab || ''}
                     onChange={(e) => setEditStdForm({ ...editStdForm, calibrating_lab: e.target.value })}
-                    placeholder="Ex.: LRM, FEINMESS, ZURICH"
+                    placeholder="Ex.: Laboratório RBC Acreditado"
                     className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white"
                   />
                 </div>

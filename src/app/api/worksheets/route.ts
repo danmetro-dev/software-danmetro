@@ -2,18 +2,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb, logAudit } from '@/lib/db';
 import { requireAuth } from '@/lib/auth-server';
 import { calculateGumPoint, parsePtNumber, type DecisionRuleCode } from '@/lib/gum';
+import { findActiveProcedureForContext, validatePersonnelAuthorization } from '@/lib/iso17025';
 
 export const runtime = 'nodejs';
 
 function suggestTemplateForSector(sector: string): string {
   const s = sector.toLowerCase();
   if (s.includes('massa')) return 'CCD92';
-  if (s.includes('força') || s.includes('forca')) return 'SIVS002';
+  if (s.includes('força') || s.includes('forca')) return 'DM-FORCA';
   if (s.includes('temperatura') || s.includes('umidade')) return 'FCA.023';
   if (s.includes('dimensional')) return 'CCD04';
   if (s.includes('volume')) return 'CCD08';
   if (s.includes('físico') || s.includes('fisico')) return 'CCD27';
-  return 'SIVS001';
+  return 'DM-GERAL';
 }
 
 function parseCalibrationPointsText(text: string | null | undefined): number[] {
@@ -106,6 +107,26 @@ export async function GET(req: NextRequest) {
         .all(Number(order.equipment_id))
     : [];
 
+  // ISO/IEC 17025:2017 §8.3.2 d — Procedimento controlado no ponto de uso
+  const activeProcedure = findActiveProcedureForContext(db, {
+    procedureCode: worksheet ? String(worksheet.procedure_code || '') : null,
+    sector: String(order.sector || ''),
+    summary: String(order.summary || ''),
+  });
+
+  // ISO/IEC 17025:2017 §6.2.6 — Autorização ativa do executor na bancada
+  const executorName = String(
+    (worksheet && worksheet.executor_name) || order.technician_name || ''
+  ).trim();
+  const executorAuthorization =
+    executorName && executorName !== 'Não atribuído'
+      ? validatePersonnelAuthorization(db, {
+          userName: executorName,
+          sector: String(order.sector || ''),
+          capability: 'execute',
+        })
+      : null;
+
   return NextResponse.json({
     order,
     worksheet: worksheet || null,
@@ -114,6 +135,8 @@ export async function GET(req: NextRequest) {
     rooms,
     latestEnvLogs,
     equipmentRanges,
+    activeProcedure,
+    executorAuthorization,
   });
 }
 
@@ -229,9 +252,22 @@ export async function POST(req: NextRequest) {
     )
   );
 
-  // Extract procedure code from OS summary if present (e.g. "PTD-001")
+  // Resolve active controlled procedure from Lista Mestra (§8.3.2 d) or extract from OS summary
+  const matchedProc = findActiveProcedureForContext(db, {
+    sector: String(order.sector || ''),
+    summary: String(order.summary || ''),
+  });
   const procMatch = String(order.summary || '').match(/PT[D]?-[A-Z0-9-]+/i);
-  const procedureCode = procMatch ? procMatch[0].toUpperCase() : 'PTD-001';
+  const procedureCode =
+    matchedProc && matchedProc.status === 'VIGENTE'
+      ? String(matchedProc.code)
+      : procMatch
+      ? procMatch[0].toUpperCase()
+      : 'PTD-001';
+  const procedureDescription =
+    matchedProc && matchedProc.status === 'VIGENTE'
+      ? `Calibração realizada conforme ${matchedProc.code} Rev.${String(matchedProc.revision).padStart(2, '0')} — ${matchedProc.title}.`
+      : `Calibração realizada conforme procedimento interno ${procedureCode}.`;
 
   const today = new Date().toISOString().slice(0, 10);
   const nowTime = new Date().toTimeString().slice(0, 5);
@@ -258,7 +294,7 @@ export async function POST(req: NextRequest) {
       order.equipment_id ? Number(order.equipment_id) : null,
       templateCode,
       procedureCode,
-      `Calibração realizada conforme procedimento interno ${procedureCode}.`,
+      procedureDescription,
       room ? Number(room.id) : null,
       latestEnv ? Number(latestEnv.id) : null,
       String(order.execution_location || 'Laboratório DANMETRO'),

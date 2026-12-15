@@ -16,7 +16,7 @@ export default function ChamadosPage() {
   const [form, setForm] = useState({
     customer_id: '',
     requester_name: '',
-    responsible_name: 'Everton Marques',
+    responsible_name: '',
     title: '',
     description: '',
     sector: 'Temperatura e Umidade',
@@ -48,7 +48,7 @@ export default function ChamadosPage() {
       body: JSON.stringify({ ...form, customer_id: Number(form.customer_id) }),
     });
     setModalOpen(false);
-    setForm({ customer_id: '', requester_name: '', responsible_name: 'Everton Marques', title: '', description: '', sector: 'Temperatura e Umidade', category: 'Atendimento ao cliente', origin: 'Cliente', priority: 'Normal' });
+    setForm({ customer_id: '', requester_name: '', responsible_name: '', title: '', description: '', sector: 'Temperatura e Umidade', category: 'Atendimento ao cliente', origin: 'Cliente', priority: 'Normal' });
     load();
   };
 
@@ -167,6 +167,7 @@ export default function ChamadosPage() {
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Responsável</label>
                   <select value={form.responsible_name} onChange={(e) => setForm({ ...form, responsible_name: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                    <option value="">Selecionar responsável...</option>
                     {users.map((u) => <option key={u.id} value={u.name}>{u.name}</option>)}
                   </select>
                 </div>

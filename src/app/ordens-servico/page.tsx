@@ -60,7 +60,7 @@ function OrdensServicoContent() {
     service_type: 'Calibração rastreável',
     sector: 'Temperatura e Umidade',
     execution_location: 'Laboratório DANMETRO',
-    technician_name: 'Everton Marques',
+    technician_name: 'Não atribuído',
     due_date: '',
     scheduled_date: '',
     estimated_value: '',

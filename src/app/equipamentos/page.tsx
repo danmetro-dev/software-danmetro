@@ -618,7 +618,7 @@ function EquipamentosContent() {
               </div>
             </div>
 
-            {/* Multiple Ranges Manager (Superando o SIVS!) */}
+            {/* Multiple Ranges Manager */}
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs no-print">
               <div className="font-bold text-slate-900 flex items-center gap-1.5">
                 <Layers className="w-4 h-4 text-[#cf8415]" />

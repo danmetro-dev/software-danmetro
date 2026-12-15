@@ -176,65 +176,210 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
     return NextResponse.json({ ok: true, quote });
   }
 
-  const newStatus = body.status ?? existing.status;
-  const approvedAt = newStatus === 'APROVADO' && !existing.approved_at ? new Date().toISOString().slice(0, 10) : (body.approved_at ?? existing.approved_at);
-  const finalizedAt = newStatus === 'FINALIZADO' && !existing.finalized_at ? new Date().toISOString().slice(0, 10) : (body.finalized_at ?? existing.finalized_at);
-  const newRevision = body.bumpRevision ? Number(existing.revision || 0) + 1 : Number(existing.revision || 0);
+  const newStatus = String(body.status ?? existing.status);
+  const approvedAt =
+    newStatus === 'APROVADO' && !existing.approved_at
+      ? new Date().toISOString().slice(0, 10)
+      : body.approved_at !== undefined
+      ? body.approved_at
+        ? String(body.approved_at)
+        : null
+      : existing.approved_at;
+  const finalizedAt =
+    newStatus === 'FINALIZADO' && !existing.finalized_at
+      ? new Date().toISOString().slice(0, 10)
+      : body.finalized_at !== undefined
+      ? body.finalized_at
+        ? String(body.finalized_at)
+        : null
+      : existing.finalized_at;
+  const oldRevision = Number(existing.revision || 0);
+  const newRevision = body.bumpRevision ? oldRevision + 1 : oldRevision;
 
-  let totalValue = Number(existing.total_value || 0);
-  if (Array.isArray(body.items)) {
-    db.prepare('DELETE FROM quote_items WHERE quote_id = ?').run(numId);
-    const insertItem = db.prepare(`
-      INSERT INTO quote_items (
-        quote_id, item_index, service_catalog_id, equipment_id, description, sector,
-        execution_location, calibration_kind, quantity, unit_price, total_price
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    totalValue = 0;
-    body.items.forEach((it: Record<string, unknown>, idx: number) => {
-      const qty = Number(it.quantity || 1);
-      const price = Number(it.unit_price || 0);
-      totalValue += qty * price;
-      insertItem.run(
-        numId,
-        idx + 1,
-        it.service_catalog_id ? Number(it.service_catalog_id) : null,
-        it.equipment_id ? Number(it.equipment_id) : null,
-        String(it.description || 'Serviço metrológico'),
-        String(it.sector || 'Calibrações diversas'),
-        String(it.execution_location || 'Laboratório DANMETRO'),
-        String(it.calibration_kind || 'Rastreável'),
-        qty,
-        price,
-        qty * price
-      );
-    });
+  // Validar troca de cliente, se informada
+  let customerId = Number(existing.customer_id);
+  if (body.customer_id !== undefined && body.customer_id !== null && body.customer_id !== '') {
+    const candidateId = Number(body.customer_id);
+    if (!Number.isInteger(candidateId) || candidateId <= 0) {
+      return NextResponse.json({ error: 'Cliente selecionado é inválido.' }, { status: 400 });
+    }
+    const custExists = db.prepare('SELECT id FROM customers WHERE id = ?').get(candidateId);
+    if (!custExists) {
+      return NextResponse.json({ error: 'Cliente selecionado não encontrado.' }, { status: 404 });
+    }
+    customerId = candidateId;
   }
 
-  db.prepare(`
-    UPDATE quotes SET
-      revision = ?, status = ?, next_contact_date = ?, approved_at = ?, finalized_at = ?,
-      payment_condition = ?, delivery_term = ?, validity_term = ?, transport = ?,
-      service_type = ?, seller_name = ?, notes = ?, total_value = ?, updated_at = datetime('now')
-    WHERE id = ?
-  `).run(
-    newRevision,
-    newStatus,
-    body.next_contact_date !== undefined ? body.next_contact_date : existing.next_contact_date,
-    approvedAt,
-    finalizedAt,
-    body.payment_condition ?? existing.payment_condition,
-    body.delivery_term ?? existing.delivery_term,
-    body.validity_term ?? existing.validity_term,
-    body.transport ?? existing.transport,
-    body.service_type ?? existing.service_type,
-    body.seller_name ?? existing.seller_name,
-    body.notes !== undefined ? body.notes : existing.notes,
-    totalValue,
-    numId
-  );
+  // Validar itens, se enviados na edição
+  interface SanitizedItem {
+    service_catalog_id: number | null;
+    equipment_id: number | null;
+    description: string;
+    sector: string;
+    execution_location: string;
+    calibration_kind: string;
+    quantity: number;
+    unit_price: number;
+    total_price: number;
+  }
 
-  if (newStatus !== existing.status) {
+  let sanitizedItems: SanitizedItem[] | null = null;
+  let totalValue = Number(existing.total_value || 0);
+  const oldTotalValue = totalValue;
+
+  if (Array.isArray(body.items)) {
+    const rawItems = body.items as Array<Record<string, unknown>>;
+    sanitizedItems = [];
+    let computedTotal = 0;
+
+    for (const it of rawItems) {
+      const desc = String(it.description || '').trim();
+      if (!desc) continue;
+      const qtyRaw = Number(it.quantity ?? 1);
+      const priceRaw = Number(it.unit_price ?? 0);
+      if (!Number.isFinite(qtyRaw) || qtyRaw < 1) {
+        return NextResponse.json(
+          { error: `Quantidade inválida no item "${desc}". Informe pelo menos 1.` },
+          { status: 400 }
+        );
+      }
+      if (!Number.isFinite(priceRaw) || priceRaw < 0) {
+        return NextResponse.json(
+          { error: `Valor unitário inválido no item "${desc}".` },
+          { status: 400 }
+        );
+      }
+      const qty = Math.round(qtyRaw);
+      const price = Math.round(priceRaw * 100) / 100;
+      const lineTotal = Math.round(qty * price * 100) / 100;
+      computedTotal = Math.round((computedTotal + lineTotal) * 100) / 100;
+
+      sanitizedItems.push({
+        service_catalog_id: it.service_catalog_id ? Number(it.service_catalog_id) : null,
+        equipment_id: it.equipment_id ? Number(it.equipment_id) : null,
+        description: desc,
+        sector: String(it.sector || 'Calibrações diversas'),
+        execution_location: String(it.execution_location || 'Laboratório DANMETRO'),
+        calibration_kind: String(it.calibration_kind || 'Rastreável'),
+        quantity: qty,
+        unit_price: price,
+        total_price: lineTotal,
+      });
+    }
+
+    if (sanitizedItems.length === 0) {
+      return NextResponse.json(
+        { error: 'A cotação precisa ter pelo menos 1 item com descrição preenchida.' },
+        { status: 400 }
+      );
+    }
+    totalValue = computedTotal;
+  }
+
+  const nextContactDate =
+    body.next_contact_date !== undefined
+      ? body.next_contact_date
+        ? String(body.next_contact_date)
+        : null
+      : existing.next_contact_date;
+  const contactName =
+    body.contact_name !== undefined
+      ? String(body.contact_name || '').trim() || null
+      : existing.contact_name;
+  const contactPhone =
+    body.contact_phone !== undefined
+      ? String(body.contact_phone || '').trim() || null
+      : existing.contact_phone;
+  const contactEmail =
+    body.contact_email !== undefined
+      ? String(body.contact_email || '').trim() || null
+      : existing.contact_email;
+  const contactDepartment =
+    body.contact_department !== undefined
+      ? String(body.contact_department || '').trim() || null
+      : existing.contact_department;
+  const commercialSector =
+    body.commercial_sector !== undefined
+      ? String(body.commercial_sector || 'Comercial')
+      : existing.commercial_sector;
+  const sellerName =
+    body.seller_name !== undefined
+      ? String(body.seller_name || '').trim() || String(existing.seller_name)
+      : existing.seller_name;
+  const notesValue =
+    body.notes !== undefined ? String(body.notes || '').trim() || null : existing.notes;
+  const planningSummary =
+    body.planning_summary !== undefined
+      ? String(body.planning_summary || '').trim() || null
+      : existing.planning_summary;
+
+  db.exec('BEGIN');
+  try {
+    if (sanitizedItems) {
+      db.prepare('DELETE FROM quote_items WHERE quote_id = ?').run(numId);
+      const insertItem = db.prepare(`
+        INSERT INTO quote_items (
+          quote_id, item_index, service_catalog_id, equipment_id, description, sector,
+          execution_location, calibration_kind, quantity, unit_price, total_price
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      sanitizedItems.forEach((it, idx) => {
+        insertItem.run(
+          numId,
+          idx + 1,
+          it.service_catalog_id,
+          it.equipment_id,
+          it.description,
+          it.sector,
+          it.execution_location,
+          it.calibration_kind,
+          it.quantity,
+          it.unit_price,
+          it.total_price
+        );
+      });
+    }
+
+    db.prepare(`
+      UPDATE quotes SET
+        customer_id = ?,
+        contact_name = ?, contact_phone = ?, contact_email = ?, contact_department = ?,
+        commercial_sector = ?,
+        revision = ?, status = ?, next_contact_date = ?, approved_at = ?, finalized_at = ?,
+        payment_condition = ?, delivery_term = ?, validity_term = ?, transport = ?,
+        service_type = ?, seller_name = ?, notes = ?, planning_summary = ?,
+        total_value = ?, updated_at = datetime('now')
+      WHERE id = ?
+    `).run(
+      customerId,
+      contactName,
+      contactPhone,
+      contactEmail,
+      contactDepartment,
+      commercialSector,
+      newRevision,
+      newStatus,
+      nextContactDate,
+      approvedAt,
+      finalizedAt,
+      String(body.payment_condition ?? existing.payment_condition ?? 'Boleto 30 dias'),
+      String(body.delivery_term ?? existing.delivery_term ?? '7 dias úteis'),
+      String(body.validity_term ?? existing.validity_term ?? '15 dias'),
+      String(body.transport ?? existing.transport ?? 'Por conta do cliente'),
+      String(body.service_type ?? existing.service_type ?? 'Calibração rastreável'),
+      sellerName,
+      notesValue,
+      planningSummary,
+      totalValue,
+      numId
+    );
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+
+  if (newStatus !== existing.status && !sanitizedItems && body.contact_name === undefined && body.notes === undefined) {
     logAudit(db, {
       entityType: 'QUOTE',
       entityId: numId,
@@ -247,16 +392,43 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       summary: `Cotação ${existing.number} movida de ${existing.status} para ${newStatus}.`,
     });
   } else {
+    const changes: string[] = [];
+    if (newRevision > oldRevision) changes.push(`Rev. ${oldRevision} → Rev. ${newRevision}`);
+    if (sanitizedItems) changes.push(`${sanitizedItems.length} item(ns)`);
+    if (Math.abs(totalValue - oldTotalValue) > 0.001) {
+      changes.push(`Total R$ ${oldTotalValue.toFixed(2)} → R$ ${totalValue.toFixed(2)}`);
+    }
+    if (newStatus !== existing.status) changes.push(`Status ${existing.status} → ${newStatus}`);
+
     logAudit(db, {
       entityType: 'QUOTE',
       entityId: numId,
       entityCode: String(existing.number),
       action: 'UPDATED',
       actorName: auth.user.name,
-      summary: `Cotação ${existing.number} (Rev. ${newRevision}) atualizada.`,
+      fieldChanged: Math.abs(totalValue - oldTotalValue) > 0.001 ? 'total_value' : null,
+      oldValue: Math.abs(totalValue - oldTotalValue) > 0.001 ? `R$ ${oldTotalValue.toFixed(2)}` : null,
+      newValue: Math.abs(totalValue - oldTotalValue) > 0.001 ? `R$ ${totalValue.toFixed(2)}` : null,
+      summary: `Cotação ${existing.number} editada e salva${changes.length ? ` (${changes.join(' • ')})` : ''}.`,
     });
   }
 
-  const quote = db.prepare('SELECT * FROM quotes WHERE id = ?').get(numId);
-  return NextResponse.json({ quote });
+  const quote = db.prepare(`
+    SELECT qt.*, c.code as customer_code, c.legal_name as customer_name, c.trade_name as customer_trade_name,
+           c.cnpj as customer_cnpj, c.address as customer_address, c.city as customer_city, c.state as customer_state,
+           c.phone as customer_phone, c.email as customer_email
+    FROM quotes qt
+    JOIN customers c ON c.id = qt.customer_id
+    WHERE qt.id = ?
+  `).get(numId);
+  const updatedItems = db.prepare(`
+    SELECT qi.*, e.tag as equipment_tag, e.name as equipment_name, sc.code as catalog_code, sc.procedure_code
+    FROM quote_items qi
+    LEFT JOIN equipment e ON e.id = qi.equipment_id
+    LEFT JOIN service_catalog sc ON sc.id = qi.service_catalog_id
+    WHERE qi.quote_id = ?
+    ORDER BY qi.item_index ASC
+  `).all(numId);
+
+  return NextResponse.json({ ok: true, quote, items: updatedItems });
 }
